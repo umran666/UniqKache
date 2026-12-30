@@ -416,6 +416,13 @@ medians over ≥ 7 repetitions with CV < 0.06.
 prefill **1.09×**, TPOT **1.17×**, and end-to-end **1.12×** faster than `full_cache` (and **1.83×**
 prefill, **1.40×** decode faster than `stream_quant_full`), with needle **0.86** vs `0.81`.
 
+**Important scope caveat:** these numbers are quality-gated wins over the baselines implemented
+in this harness, where reference arms use HF `eager` attention and FoveatedKV uses cache-owned
+GQA-native SDPA. A substantial part of the prefill speedup comes from that kernel-backend
+difference; against matched SDPA/FlashAttention-2 baselines on larger models the advantage must
+be re-measured. **This is not a literature-wide SOTA claim** — see the matched-attention,
+measurement-integrity, and scale gaps in the [FoveatedKV real-model report](docs/foveated-kv-cache-real-model.md).
+
 Full tables, context=4096 results, negative results (Quest bounds, global key scales, digest
 merging), limitations, and reproduction commands:
 [FoveatedKV real-model report](docs/foveated-kv-cache-real-model.md).

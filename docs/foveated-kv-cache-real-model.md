@@ -192,9 +192,16 @@ We explored and measured multiple approaches before converging on the winning de
   (695 ms vs 397 ms) because each chunk materialises dequantised K/V and maintains ring-window
   state. Its wins over `full_cache` for int8 mode are at batch ≥ 4; for single-stream batch=1 use
   `foveated_fused_dense`, which wins everywhere.
-- **Baseline attention implementation:** all non-Foveated baselines use HF `eager` attention
-  (chosen so attention-probability hooks work for baseline policies). Users running HF with
-  `sdpa` would see faster baselines; `FoveatedKVCache` also runs SDPA (via `enable_gqa=True`).
+- **Baseline attention implementation (most important caveat):** all non-Foveated baselines use
+  HF `eager` attention (chosen so attention-probability hooks work for baseline policies), while
+  FoveatedKV runs cache-owned GQA-native SDPA (`enable_gqa=True`). A substantial fraction of the
+  prefill speedup is therefore a kernel-backend mismatch rather than a cache-management gain.
+  Against matched SDPA/FlashAttention-2 baselines (especially on larger models and GPUs with
+  compiled FlashAttention), the advantage must be re-measured before making any SOTA claim.
+- **Measurement integrity:** context-4096 decode CVs exceeded 0.15 in two runs due to OS
+  background interference, and two independent context-4096 runs differed by ~18% on prefill
+  medians. Those specific latency numbers must be re-validated under clean, matched-attention
+  conditions (≥9 alternating reps, CV ≤ 0.15) before being cited externally.
 - **Correctness scope:** `FoveatedKVCache` with `evict_block=0`, `sieve_enabled=False`,
   `fused_dense=False` matches reference `KVCache` bit-for-bit in synthetic generation checks;
   `StreamingQuantLayer` batched block quantisation is bit-identical to sequential appends. Full

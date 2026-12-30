@@ -349,6 +349,77 @@ frontier, and must be reported as such. See `controllers.Objective`.
 
 ---
 
+## High-performance KV-cache implementation (2026-12-29)
+
+Three new components improve the reference decode path without changing the policy/storage
+contract: `FastKVCache` (preallocated in-place metadata, lazy position sync and
+`evict_block=B` amortised eviction), `FastImportancePolicy` (O(T) mean-normalised `log1p`
+scoring and `torch.topk` with deterministic cutoff tie-breaking), and
+`StreamingQuantKVCache` (KIVI-style online per-channel-key / per-token-value residual int8
+packed cold buffers with a ring-buffer hot window). All are wired into the benchmark runner
+via `--cache-backend {reference,fast,stream_quant}` so quality is measured through the same
+cache backend that generated tokens.
+
+Under a pre-declared quality gate (`perplexity <= full_cache * 1.01`), a 256-token budget
+and 5 alternating CUDA-synchronised repetitions on `synthetic:small` / float32 / RTX 3050
+Laptop GPU:
+
+| Configuration | Median TPOT | Payload | ΔPPL | Gate |
+| --- | ---: | ---: | ---: | :---: |
+| `full_cache` (reference) | 34.15 ms | 2,224,128 B | +0.000% | PASS |
+| `token_importance` (reference) | 55.84 ms | 1,048,576 B | +0.037% | PASS |
+| `token_importance` + fast storage (`B=16`) | **29.73 ms (1.88×)** | 1,040,384 B | +0.057% | PASS |
+| `streaming_int8` + fast (`B=64`) | 38.21 ms (1.46×) | **442,368 B (2.37× less)** | +0.028% | PASS |
+
+`FastKVCache(evict_block=0)` reproduces reference `KVCache` bit-for-bit; 26 new tests pass.
+Packed cold buffers and the ring hot window cut streaming-int8 cache-side work 4.1×
+(21.6 → 5.3 ms/step), reducing the full-cache int8 penalty to 1.09× vs `full_cache` at
+2.74× less payload. Streaming int8 remains a memory–latency trade-off, not a latency win:
+dense PyTorch attention still consumes materialised float32 K/V. All numbers come from a
+random-weight synthetic transformer — perplexity is a diagnostic of cache information loss,
+**not** a language quality result, and no paged allocation or serving integration is claimed.
+
+- Full research report: [docs/high-performance-kv-cache-research.md](docs/high-performance-kv-cache-research.md)
+- Benchmark harness and raw samples: [experiments/scripts/bench_high_performance.py](experiments/scripts/bench_high_performance.py), [experiments/results/high_performance_benchmark.md](experiments/results/high_performance_benchmark.md)
+- Research log entry R6: [docs/research.md](docs/research.md)
+
+## Real-model KV-cache results: FoveatedKV (2026-12-30)
+
+On a pretrained language model (`HuggingFaceTB/SmolLM2-135M-Instruct` fp16, WikiText-2 perplexity
+plus multi-depth needle retrieval), bounded eviction fails quality gates (needle **0.00**,
+PPL **+13.2%** at capacity 512). **`FoveatedKVCache`** instead keeps **every token** (lossless
+occupancy) and changes the storage/compute path:
+
+- `foveated_fused_dense` (`compression="none", fused_dense=True`): lossless fp16 K/V with
+  **cache-owned GQA-native SDPA** (`enable_gqa=True`, avoiding HF eager's `repeat_kv` expansion
+  and unfused matmul/softmax), routed through `install_cache_attention(model, cache)`.
+- `foveated_int8_dense` (`compression="int8"`): lossless occupancy with **packed per-block int8
+  cold blocks + fp16 residual window** and **vectorised block quantisation**
+  (`_append_blocks_batch`), which eliminates per-32-token block kernel launch overhead during
+  prefill. KV payload drops **44.3–44.8%** with negligible perplexity change.
+
+Pre-declared gates: WikiText-2 PPL ≤ `full_cache × 1.01` and needle accuracy non-inferior to
+`full_cache` within 0.05 (or ≥ 0.95 absolute). All latencies are interleaved, CUDA-synchronised
+medians over ≥ 7 repetitions with CV < 0.06.
+
+**Batch = 8, context = 2048, 16 decode tokens** (60 needle trials/arm at context 3072):
+
+| Arm | Prefill | TPOT | End-to-end | KV payload | ΔPPL | Needle | Gates |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
+| `full_cache` | 1580.4 ms | 48.57 ms | 2362.5 ms | 380.4 MB | 0.00% | 0.75 | PASS |
+| `stream_quant_full` (existing int8) | 1741.8 ms | 66.51 ms | 2815.5 ms | 212.1 MB | −0.03% | 0.78 | PASS |
+| `token_importance` + fast (cap 512) | 1456.5 ms | 52.24 ms | 2296.5 ms | 94.4 MB | +13.2% | **0.00** | **FAIL** |
+| **`foveated_fused_dense`** | **821.4 ms (1.92×)** | **41.75 ms (1.16×)** | **1489.5 ms (1.59×)** | 380.4 MB | +0.009% | 0.75 | **PASS** |
+| **`foveated_int8_dense`** | **1002.4 ms (1.58×)** | 52.45 ms | **1853.2 ms (1.27×)** | **212.1 MB (−44.3%)** | +0.003% | 0.78 | **PASS** |
+
+**Batch = 1, context = 2048, 16 decode tokens** (21 needle trials/arm): `foveated_fused_dense`
+prefill **1.09×**, TPOT **1.17×**, and end-to-end **1.12×** faster than `full_cache` (and **1.83×**
+prefill, **1.40×** decode faster than `stream_quant_full`), with needle **0.86** vs `0.81`.
+
+Full tables, context=4096 results, negative results (Quest bounds, global key scales, digest
+merging), limitations, and reproduction commands:
+[FoveatedKV real-model report](docs/foveated-kv-cache-real-model.md).
+
 ## Contributing
 
 The contribution pipeline is:

@@ -39,6 +39,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from uniqkache.cache.foveated import rope_tables
 from uniqkache.cache.kv_cache import KVCache
 from uniqkache.cache.types import CacheConfig
 from uniqkache.utils.errors import BackendError
@@ -167,6 +168,8 @@ def apply_rope(
     x: torch.Tensor,
     positions: torch.Tensor,
     theta: float = 10000.0,
+    *,
+    max_pos: int | None = None,
 ) -> torch.Tensor:
     """Apply rotary position embeddings to ``x`` of shape ``[B, H, T, D]``.
 
@@ -175,17 +178,20 @@ def apply_rope(
     tokens' relative offsets change, and a policy that renumbered positions
     from zero would silently alter the model's behaviour. Keeping absolute
     positions makes the cache's effect on the model explicit and measurable.
+
+    ``cos``/``sin`` come from a cached fp32 table (see
+    :func:`uniqkache.cache.foveated.rope_tables`), so this is one fused
+    multiply-add rather than a fresh frequency-table build per layer per step.
+    ``max_pos`` is an optional Python-int upper bound used to avoid a
+    device-to-host sync when the caller already knows it.
     """
     dim = x.shape[-1]
     if dim % 2 != 0:
         raise BackendError(f"RoPE requires an even head_dim, got {dim}")
 
-    inv_freq = 1.0 / (theta ** (torch.arange(0, dim, 2, device=x.device).float() / dim))
-    positions = positions.to(device=x.device, dtype=torch.float32).reshape(-1)
-    freqs = torch.outer(positions, inv_freq)  # [T, D/2]
-    emb = torch.cat([freqs, freqs], dim=-1)  # [T, D]
-    cos = emb.cos().to(x.dtype)[None, None, :, :]
-    sin = emb.sin().to(x.dtype)[None, None, :, :]
+    cos, sin = rope_tables(positions, x.dtype, theta, head_dim=dim, max_pos=max_pos)
+    cos = cos[None, None, :, :]
+    sin = sin[None, None, :, :]
     return x * cos + _rotate_half(x) * sin
 
 
@@ -249,6 +255,7 @@ class Attention(nn.Module):
         cache: KVCache | None,
         *,
         return_attention: bool = False,
+        max_pos: int | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
         """Compute attention, writing to and reading from ``cache``.
 
@@ -269,8 +276,29 @@ class Attention(nn.Module):
         key = key.transpose(1, 2)
         value = value.transpose(1, 2)
 
-        query = apply_rope(query, positions, self.config.rope_theta)
-        key = apply_rope(key, positions, self.config.rope_theta)
+        query = apply_rope(query, positions, self.config.rope_theta, max_pos=max_pos)
+        key = apply_rope(key, positions, self.config.rope_theta, max_pos=max_pos)
+
+        scale = 1.0 / math.sqrt(self.head_dim)
+        if cache is not None and callable(getattr(cache, "attention", None)):
+            # Cache-owned attention path (FoveatedKVCache): the cache performs
+            # the query-aware page sieve and fused SDPA on its compacted K/V.
+            cache.append(self.layer_idx, key, value, positions=positions)
+            attn_mask = None
+            if seq > 1:
+                attn_mask = causal_mask(
+                    positions, cache.selected_positions(self.layer_idx)
+                ).to(query.device)
+            attn_out, weights = cache.attention(
+                self.layer_idx,
+                query,
+                attn_mask=attn_mask,
+                scale=scale,
+                return_weights=return_attention,
+            )
+            output = attn_out.transpose(1, 2).contiguous().view(batch, seq, -1)
+            output = self.o_proj(output)
+            return output, (weights if return_attention else None)
 
         if cache is not None:
             # Write the new rows first, then read back the full resident set.
@@ -287,7 +315,6 @@ class Attention(nn.Module):
         all_keys = repeat_kv(all_keys, self.config.num_key_value_groups)
         all_values = repeat_kv(all_values, self.config.num_key_value_groups)
 
-        scale = 1.0 / math.sqrt(self.head_dim)
         scores = torch.matmul(query, all_keys.transpose(-1, -2)) * scale  # [B, H, Tq, Tk]
 
         mask = causal_mask(positions, key_positions).to(scores.device)
@@ -331,11 +358,12 @@ class DecoderLayer(nn.Module):
         cache: KVCache | None,
         *,
         return_attention: bool = False,
+        max_pos: int | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
         residual = hidden_states
         normed = self.input_layernorm(hidden_states)
         attn_out, weights = self.self_attn(
-            normed, positions, cache, return_attention=return_attention
+            normed, positions, cache, return_attention=return_attention, max_pos=max_pos
         )
         hidden_states = residual + attn_out
 
@@ -506,10 +534,15 @@ class SyntheticCausalLM(nn.Module):
 
         hidden_states = self.embed_tokens(input_ids)
         collected: list[torch.Tensor] | None = [] if return_attention else None
+        max_pos = start_pos + seq
 
         for layer in self.layers:
             hidden_states, weights = layer(
-                hidden_states, positions, cache, return_attention=return_attention
+                hidden_states,
+                positions,
+                cache,
+                return_attention=return_attention,
+                max_pos=max_pos,
             )
             if collected is not None and weights is not None:
                 collected.append(weights)

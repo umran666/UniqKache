@@ -1,0 +1,1284 @@
+{
+  "experiment": "real-model-capacity-sweep",
+  "timestamp": "2026-12-29T13:24:15",
+  "mode": "full",
+  "capacity_sweep": true,
+  "arm_config": null,
+  "foveated_status": {
+    "available": true,
+    "import_error": null,
+    "requested": false,
+    "arms": []
+  },
+  "command": "experiments/scripts/bench_real_model.py --capacity-sweep --ctx 2048 --reps 5 --new-tokens 12 --needle-trials-per-depth 1 --name real_model_capacity_sweep_ctx2048",
+  "objective": "quality-constrained performance on a pretrained LM: perplexity <= full_cache * 1.01, minimise median TPOT and live payload bytes",
+  "provenance": {
+    "model_id": "HuggingFaceTB/SmolLM2-135M-Instruct",
+    "requested_model_id": "HuggingFaceTB/SmolLM2-135M-Instruct",
+    "model_revision": "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+    "model_config": {
+      "model_type": "llama",
+      "num_layers": 30,
+      "num_heads": 9,
+      "num_kv_heads": 3,
+      "head_dim": 64,
+      "hidden_size": 576,
+      "vocab_size": 49152,
+      "attention_implementation": "eager"
+    },
+    "num_parameters": 134515008,
+    "dtype": "torch.float16",
+    "weights_are_random": false,
+    "seed": 0,
+    "hardware": {
+      "device_type": "cuda",
+      "device_name": "NVIDIA GeForce RTX 3050 Laptop GPU",
+      "total_memory_bytes": 4294443008,
+      "compute_capability": "8.6",
+      "torch_version": "2.14.1+cu126",
+      "cuda_version": "12.6",
+      "python_version": "Windows-10-10.0.26300-SP0"
+    },
+    "corpus": {
+      "source": "Salesforce/wikitext/wikitext-2-raw-v1/test",
+      "text_sha256": "696cca6b65a171b0a358a4be6732cdfdf2dd6164a32e20fd70e3c13fc4dfae83",
+      "num_chars": 1294336,
+      "num_tokens": 304986,
+      "sample_text": "\n\n = Robert Boulter = \n\n\n\n\n Robert Boulter is an English film , television and theatre actor . He had a guest @-@ starring role on the television series The Bill in 2000 . This was followed by a starring role in the play Herons written by S"
+    },
+    "workload": {
+      "ppl_offset_tokens": 1000,
+      "ppl_tokens": 1536,
+      "ppl_chunk_size": 32,
+      "latency_offset_tokens": 20000,
+      "latency_ctx_tokens": 2048,
+      "new_tokens": 12,
+      "prefill_chunk": 256,
+      "needle_offset_tokens": 60000,
+      "needle_ctx_tokens": 2048,
+      "needle_sentence_template": "The access code for Vault 7 is {code}. Remember this code carefully.",
+      "needle_code_pool": [
+        "4-8-2-9",
+        "7-1-5-3",
+        "2-6-9-4",
+        "8-3-0-7",
+        "5-9-1-6",
+        "3-4-7-2",
+        "9-2-6-8",
+        "1-7-4-0",
+        "6-0-3-5",
+        "2-8-5-1",
+        "7-4-9-6",
+        "0-5-2-8",
+        "4-1-8-3",
+        "8-6-0-2",
+        "3-9-5-7",
+        "1-3-6-9",
+        "6-8-1-4",
+        "9-7-2-0",
+        "5-2-4-8",
+        "0-6-9-3",
+        "4-5-0-7",
+        "8-0-6-1",
+        "2-9-3-5",
+        "7-6-8-4",
+        "1-4-2-9",
+        "3-0-7-6",
+        "6-2-1-8",
+        "9-4-5-2",
+        "5-8-3-0",
+        "0-1-7-4"
+      ],
+      "needle_trial_stride": 97,
+      "needle_question": "What is the access code for Vault 7? Reply with only the code.",
+      "needle_depths": [
+        0.1,
+        0.5,
+        0.9
+      ],
+      "needle_trials_per_depth": 1,
+      "needle_total_trials_per_arm": 3,
+      "needle_max_new_tokens": 20,
+      "repetitions": 5,
+      "ordering": "alternating forward / reverse",
+      "attention_sinks": 4,
+      "capacity": null,
+      "sweep_capacities": [
+        512,
+        1024
+      ]
+    }
+  },
+  "quality_gates": {
+    "perplexity_tolerance": 0.01,
+    "needle_accuracy_threshold": 0.95,
+    "full_cache_perplexity": 20.948360443115234,
+    "full_cache_ppl_threshold": 21.157844047546387,
+    "full_cache_needle_accuracy": 1.0,
+    "needle_test_is_diagnostic": true,
+    "passing_points": [
+      {
+        "name": "full_cache",
+        "capacity": null,
+        "tpot_median_ms": 54.175433334118374,
+        "live_payload_bytes": 47462400,
+        "perplexity": 20.948360443115234,
+        "needle_accuracy": 1.0
+      },
+      {
+        "name": "stream_quant_full",
+        "capacity": null,
+        "tpot_median_ms": 65.52835833766342,
+        "live_payload_bytes": 26415360,
+        "perplexity": 20.943241119384766,
+        "needle_accuracy": 1.0
+      }
+    ],
+    "needle_caveat": "independent codes and real-prose slices per trial; exact generated strings are in quality_details"
+  },
+  "compatibility_notes": [
+    "src/uniqkache/models/hf_backend.py on transformers 5.10.4 returns no attention weights (sdpa ignores output_attentions and LlamaModel no longer collects all_attentions), so attention_based / token_importance / fast_importance / lru silently receive zero attention signal there.",
+    "UniqKacheLayer.__init__ calls super().__init__() which executes self.keys = None; on the reference LayerStorage this writes store._keys = None and wipes its live K/V buffer while metadata.num_tokens stays unchanged (NaN logits). FastKVCache / StreamingQuantKVCache have a plain _keys attribute and are unaffected. This harness uses _SafeUniqKacheLayer / _SafeUniqKacheHFCache (harness-local subclasses) that skip that setter, without modifying src/.",
+    "RealHFModel uses attn_implementation='eager' and transient forward hooks to feed cache.note_attention immediately after each layer's cache update, so attention-based policies receive real probabilities without holding all 30 layers' attention tensors at once.",
+    "Every forward defers cache enforcement so HF's causal mask size matches the exact key count appended during that pass; this avoids a mask/KV mismatch when evict_block > 0.",
+    "Prefill is chunked to keep 2K-4K contexts within 4 GB VRAM; all arms use the same chunk size and the same pretrained model instance.",
+    "FoveatedKVCache is available and included in this run."
+  ],
+  "results": [
+    {
+      "name": "full_cache",
+      "backend": "reference",
+      "policy": "full_cache",
+      "capacity": null,
+      "evict_block": 0,
+      "quant_block_size": null,
+      "quant_residual": null,
+      "foveated_config": null,
+      "tpot_median_ms": 54.175433334118374,
+      "tpot_cv": 0.08607608081744055,
+      "tpot_raw_samples_ms": [
+        59.292941664656006,
+        58.89532500198887,
+        48.45031666142555,
+        54.175433334118374,
+        48.99315001481833
+      ],
+      "prefill_median_ms": 435.2216999977827,
+      "live_payload_bytes": 47462400,
+      "cache_bytes_total": 94371840,
+      "cache_compression_ratio": 1.0,
+      "cache_final_tokens": 61800,
+      "evictions": 0,
+      "foveated_stats": null,
+      "perplexity": 20.948360443115234,
+      "perplexity_delta_pct": 0.0,
+      "needle_accuracy": 1.0,
+      "needle_accuracy_per_depth": {
+        "0.1": 1.0,
+        "0.5": 1.0,
+        "0.9": 1.0
+      },
+      "passes_quality_gate": true,
+      "passes_needle_gate": true,
+      "passes_full_quality_gate": true,
+      "speedup_vs_full_cache": 1.0,
+      "payload_reduction_vs_full_cache_pct": 0.0
+    },
+    {
+      "name": "stream_quant_full",
+      "backend": "stream_quant",
+      "policy": "full_cache",
+      "capacity": null,
+      "evict_block": 0,
+      "quant_block_size": 32,
+      "quant_residual": 32,
+      "foveated_config": null,
+      "tpot_median_ms": 65.52835833766342,
+      "tpot_cv": 0.01954348896086267,
+      "tpot_raw_samples_ms": [
+        68.34182500703416,
+        65.01954999597122,
+        66.64705000487932,
+        64.86636667492955,
+        65.52835833766342
+      ],
+      "prefill_median_ms": 1346.8434000387788,
+      "live_payload_bytes": 26415360,
+      "cache_bytes_total": 26415360,
+      "cache_compression_ratio": 1.7967727867422592,
+      "cache_final_tokens": 61800,
+      "evictions": 0,
+      "foveated_stats": null,
+      "perplexity": 20.943241119384766,
+      "perplexity_delta_pct": -0.02443782531033944,
+      "needle_accuracy": 1.0,
+      "needle_accuracy_per_depth": {
+        "0.1": 1.0,
+        "0.5": 1.0,
+        "0.9": 1.0
+      },
+      "passes_quality_gate": true,
+      "passes_needle_gate": true,
+      "passes_full_quality_gate": true,
+      "speedup_vs_full_cache": 0.8267479104993879,
+      "payload_reduction_vs_full_cache_pct": 44.34466019417476
+    },
+    {
+      "name": "fast_sliding_window@cap512",
+      "backend": "fast",
+      "policy": "sliding_window",
+      "capacity": 512,
+      "evict_block": 16,
+      "quant_block_size": null,
+      "quant_residual": null,
+      "foveated_config": null,
+      "tpot_median_ms": 47.27465833517878,
+      "tpot_cv": 0.0633872910714596,
+      "tpot_raw_samples_ms": [
+        47.99396666445924,
+        47.18842500490913,
+        47.27465833517878,
+        50.92281667263402,
+        41.71525000128895
+      ],
+      "prefill_median_ms": 575.1234999625012,
+      "live_payload_bytes": 11704320,
+      "cache_bytes_total": 17694720,
+      "cache_compression_ratio": 0.6614583333333334,
+      "cache_final_tokens": 15240,
+      "evictions": 6,
+      "foveated_stats": null,
+      "perplexity": 21.226110458374023,
+      "perplexity_delta_pct": 1.3258794931136137,
+      "needle_accuracy": 0.3333333333333333,
+      "needle_accuracy_per_depth": {
+        "0.1": 0.0,
+        "0.5": 0.0,
+        "0.9": 1.0
+      },
+      "passes_quality_gate": false,
+      "passes_needle_gate": false,
+      "passes_full_quality_gate": false,
+      "speedup_vs_full_cache": 1.1459719698027828,
+      "payload_reduction_vs_full_cache_pct": 75.3398058252427
+    },
+    {
+      "name": "fast_token_importance@cap512",
+      "backend": "fast",
+      "policy": "token_importance",
+      "capacity": 512,
+      "evict_block": 16,
+      "quant_block_size": null,
+      "quant_residual": null,
+      "foveated_config": null,
+      "tpot_median_ms": 56.32500833598897,
+      "tpot_cv": 0.09271980089957381,
+      "tpot_raw_samples_ms": [
+        55.19499166014915,
+        56.32500833598897,
+        56.64258332399186,
+        67.23961666284595,
+        51.24438333344491
+      ],
+      "prefill_median_ms": 750.6075000273995,
+      "live_payload_bytes": 11704320,
+      "cache_bytes_total": 17694720,
+      "cache_compression_ratio": 0.6614583333333334,
+      "cache_final_tokens": 15240,
+      "evictions": 6,
+      "foveated_stats": null,
+      "perplexity": 27.808055877685547,
+      "perplexity_delta_pct": 32.745738995649084,
+      "needle_accuracy": 0.0,
+      "needle_accuracy_per_depth": {
+        "0.1": 0.0,
+        "0.5": 0.0,
+        "0.9": 0.0
+      },
+      "passes_quality_gate": false,
+      "passes_needle_gate": false,
+      "passes_full_quality_gate": false,
+      "speedup_vs_full_cache": 0.9618362239904522,
+      "payload_reduction_vs_full_cache_pct": 75.3398058252427
+    },
+    {
+      "name": "fast_importance@cap512",
+      "backend": "fast",
+      "policy": "fast_importance",
+      "capacity": 512,
+      "evict_block": 16,
+      "quant_block_size": null,
+      "quant_residual": null,
+      "foveated_config": null,
+      "tpot_median_ms": 58.042366673665434,
+      "tpot_cv": 0.050042718186870554,
+      "tpot_raw_samples_ms": [
+        62.45520831726026,
+        54.85380834337169,
+        59.395574983985476,
+        58.042366673665434,
+        54.78549165127333
+      ],
+      "prefill_median_ms": 725.2054000273347,
+      "live_payload_bytes": 11704320,
+      "cache_bytes_total": 17694720,
+      "cache_compression_ratio": 0.6614583333333334,
+      "cache_final_tokens": 15240,
+      "evictions": 6,
+      "foveated_stats": null,
+      "perplexity": 28.480695724487305,
+      "perplexity_delta_pct": 35.95668167838693,
+      "needle_accuracy": 0.0,
+      "needle_accuracy_per_depth": {
+        "0.1": 0.0,
+        "0.5": 0.0,
+        "0.9": 0.0
+      },
+      "passes_quality_gate": false,
+      "passes_needle_gate": false,
+      "passes_full_quality_gate": false,
+      "speedup_vs_full_cache": 0.9333774006616871,
+      "payload_reduction_vs_full_cache_pct": 75.3398058252427
+    },
+    {
+      "name": "stream_quant_fast_importance@cap512",
+      "backend": "stream_quant",
+      "policy": "fast_importance",
+      "capacity": 512,
+      "evict_block": 16,
+      "quant_block_size": 32,
+      "quant_residual": 32,
+      "foveated_config": null,
+      "tpot_median_ms": 75.24765833416798,
+      "tpot_cv": 0.141400937744069,
+      "tpot_raw_samples_ms": [
+        62.6644416624913,
+        74.90037500489659,
+        78.06171666500934,
+        96.69439168161868,
+        75.24765833416798
+      ],
+      "prefill_median_ms": 2938.9410999719985,
+      "live_payload_bytes": 7027200,
+      "cache_bytes_total": 7027200,
+      "cache_compression_ratio": 1.6655737704918032,
+      "cache_final_tokens": 15240,
+      "evictions": 6,
+      "foveated_stats": null,
+      "perplexity": 28.45403480529785,
+      "perplexity_delta_pct": 35.82941196073122,
+      "needle_accuracy": 0.0,
+      "needle_accuracy_per_depth": {
+        "0.1": 0.0,
+        "0.5": 0.0,
+        "0.9": 0.0
+      },
+      "passes_quality_gate": false,
+      "passes_needle_gate": false,
+      "passes_full_quality_gate": false,
+      "speedup_vs_full_cache": 0.7199617175265471,
+      "payload_reduction_vs_full_cache_pct": 85.19417475728154
+    },
+    {
+      "name": "fast_sliding_window@cap1024",
+      "backend": "fast",
+      "policy": "sliding_window",
+      "capacity": 1024,
+      "evict_block": 16,
+      "quant_block_size": null,
+      "quant_residual": null,
+      "foveated_config": null,
+      "tpot_median_ms": 43.823191658399686,
+      "tpot_cv": 0.09259163236278924,
+      "tpot_raw_samples_ms": [
+        38.37106665984417,
+        47.408408349535115,
+        43.823191658399686,
+        42.39227500026269,
+        50.315941664545484
+      ],
+      "prefill_median_ms": 541.5594999794848,
+      "live_payload_bytes": 23500800,
+      "cache_bytes_total": 29491200,
+      "cache_compression_ratio": 0.796875,
+      "cache_final_tokens": 30600,
+      "evictions": 4,
+      "foveated_stats": null,
+      "perplexity": 20.874706268310547,
+      "perplexity_delta_pct": -0.3515987564024098,
+      "needle_accuracy": 0.3333333333333333,
+      "needle_accuracy_per_depth": {
+        "0.1": 0.0,
+        "0.5": 0.0,
+        "0.9": 1.0
+      },
+      "passes_quality_gate": true,
+      "passes_needle_gate": false,
+      "passes_full_quality_gate": false,
+      "speedup_vs_full_cache": 1.2362274696104762,
+      "payload_reduction_vs_full_cache_pct": 50.48543689320388
+    },
+    {
+      "name": "fast_token_importance@cap1024",
+      "backend": "fast",
+      "policy": "token_importance",
+      "capacity": 1024,
+      "evict_block": 16,
+      "quant_block_size": null,
+      "quant_residual": null,
+      "foveated_config": null,
+      "tpot_median_ms": 55.658283352386206,
+      "tpot_cv": 0.10495271706071901,
+      "tpot_raw_samples_ms": [
+        45.94060833430073,
+        55.658283352386206,
+        53.04673333012033,
+        58.09144999269241,
+        63.51850001859324
+      ],
+      "prefill_median_ms": 748.8684999989346,
+      "live_payload_bytes": 23500800,
+      "cache_bytes_total": 29491200,
+      "cache_compression_ratio": 0.796875,
+      "cache_final_tokens": 30600,
+      "evictions": 4,
+      "foveated_stats": null,
+      "perplexity": 22.49272918701172,
+      "perplexity_delta_pct": 7.372265471993287,
+      "needle_accuracy": 0.0,
+      "needle_accuracy_per_depth": {
+        "0.1": 0.0,
+        "0.5": 0.0,
+        "0.9": 0.0
+      },
+      "passes_quality_gate": false,
+      "passes_needle_gate": false,
+      "passes_full_quality_gate": false,
+      "speedup_vs_full_cache": 0.9733579634700634,
+      "payload_reduction_vs_full_cache_pct": 50.48543689320388
+    },
+    {
+      "name": "fast_importance@cap1024",
+      "backend": "fast",
+      "policy": "fast_importance",
+      "capacity": 1024,
+      "evict_block": 16,
+      "quant_block_size": null,
+      "quant_residual": null,
+      "foveated_config": null,
+      "tpot_median_ms": 55.10817501150692,
+      "tpot_cv": 0.11955072059859773,
+      "tpot_raw_samples_ms": [
+        43.33848333044443,
+        57.85081666545011,
+        55.10817501150692,
+        44.98713333547736,
+        56.79944999186167
+      ],
+      "prefill_median_ms": 705.644600035157,
+      "live_payload_bytes": 23500800,
+      "cache_bytes_total": 29491200,
+      "cache_compression_ratio": 0.796875,
+      "cache_final_tokens": 30600,
+      "evictions": 4,
+      "foveated_stats": null,
+      "perplexity": 22.664180755615234,
+      "perplexity_delta_pct": 8.190714099842173,
+      "needle_accuracy": 0.0,
+      "needle_accuracy_per_depth": {
+        "0.1": 0.0,
+        "0.5": 0.0,
+        "0.9": 0.0
+      },
+      "passes_quality_gate": false,
+      "passes_needle_gate": false,
+      "passes_full_quality_gate": false,
+      "speedup_vs_full_cache": 0.9830743500906393,
+      "payload_reduction_vs_full_cache_pct": 50.48543689320388
+    },
+    {
+      "name": "stream_quant_fast_importance@cap1024",
+      "backend": "stream_quant",
+      "policy": "fast_importance",
+      "capacity": 1024,
+      "evict_block": 16,
+      "quant_block_size": 32,
+      "quant_residual": 32,
+      "foveated_config": null,
+      "tpot_median_ms": 74.0629166684812,
+      "tpot_cv": 0.09456064975986106,
+      "tpot_raw_samples_ms": [
+        74.21960000647232,
+        74.0629166684812,
+        62.711249993299134,
+        64.13658333864684,
+        80.52568333611514
+      ],
+      "prefill_median_ms": 3180.3985000005923,
+      "live_payload_bytes": 13478400,
+      "cache_bytes_total": 13478400,
+      "cache_compression_ratio": 1.7435897435897436,
+      "cache_final_tokens": 30600,
+      "evictions": 4,
+      "foveated_stats": null,
+      "perplexity": 22.671567916870117,
+      "perplexity_delta_pct": 8.22597777250497,
+      "needle_accuracy": 0.0,
+      "needle_accuracy_per_depth": {
+        "0.1": 0.0,
+        "0.5": 0.0,
+        "0.9": 0.0
+      },
+      "passes_quality_gate": false,
+      "passes_needle_gate": false,
+      "passes_full_quality_gate": false,
+      "speedup_vs_full_cache": 0.7314785289461022,
+      "payload_reduction_vs_full_cache_pct": 71.60194174757282
+    }
+  ],
+  "quality_details": {
+    "full_cache": {
+      "perplexity": {
+        "perplexity": 20.948360443115234,
+        "num_tokens": 1535,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 3.0420602605863194,
+        "cache_payload_bytes": 35389440,
+        "cache_final_tokens": 46080,
+        "evictions": 0,
+        "foveated_stats": null
+      },
+      "needle": {
+        "cases": [
+          {
+            "trial": 0,
+            "depth": 0.1,
+            "haystack_offset": 60000,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": " access code for Vault 7 is 4-8-2-9.\n",
+            "hit": true,
+            "needle_insert_at": 197,
+            "live_payload_bytes": 47646720,
+            "evictions": 0
+          },
+          {
+            "trial": 1,
+            "depth": 0.5,
+            "haystack_offset": 60097,
+            "context_tokens": 2048,
+            "needle_code": "7-1-5-3",
+            "generated_text": " code for Vault 7 is 7-1-5-3.\n",
+            "hit": true,
+            "needle_insert_at": 988,
+            "live_payload_bytes": 47646720,
+            "evictions": 0
+          },
+          {
+            "trial": 2,
+            "depth": 0.9,
+            "haystack_offset": 60194,
+            "context_tokens": 2048,
+            "needle_code": "2-6-9-4",
+            "generated_text": " access code for Vault 7 is 2-6-9-4.\n",
+            "hit": true,
+            "needle_insert_at": 1779,
+            "live_payload_bytes": 47646720,
+            "evictions": 0
+          }
+        ],
+        "accuracy": 1.0,
+        "per_depth_accuracy": {
+          "0.1": 1.0,
+          "0.5": 1.0,
+          "0.9": 1.0
+        },
+        "num_cases": 3,
+        "trials_per_depth": 1,
+        "depths": [
+          0.1,
+          0.5,
+          0.9
+        ]
+      }
+    },
+    "stream_quant_full": {
+      "perplexity": {
+        "perplexity": 20.943241119384766,
+        "num_tokens": 1535,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 3.0418159609120523,
+        "cache_payload_bytes": 19687680,
+        "cache_final_tokens": 46080,
+        "evictions": 0,
+        "foveated_stats": null
+      },
+      "needle": {
+        "cases": [
+          {
+            "trial": 0,
+            "depth": 0.1,
+            "haystack_offset": 60000,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": " access code for Vault 7 is 4-8-2-9.\n",
+            "hit": true,
+            "needle_insert_at": 197,
+            "live_payload_bytes": 26599680,
+            "evictions": 0
+          },
+          {
+            "trial": 1,
+            "depth": 0.5,
+            "haystack_offset": 60097,
+            "context_tokens": 2048,
+            "needle_code": "7-1-5-3",
+            "generated_text": " code for Vault 7: 7-1-5-3\nsystem",
+            "hit": true,
+            "needle_insert_at": 988,
+            "live_payload_bytes": 26599680,
+            "evictions": 0
+          },
+          {
+            "trial": 2,
+            "depth": 0.9,
+            "haystack_offset": 60194,
+            "context_tokens": 2048,
+            "needle_code": "2-6-9-4",
+            "generated_text": " access code for Vault 7 is 2-6-9-4.\n",
+            "hit": true,
+            "needle_insert_at": 1779,
+            "live_payload_bytes": 26599680,
+            "evictions": 0
+          }
+        ],
+        "accuracy": 1.0,
+        "per_depth_accuracy": {
+          "0.1": 1.0,
+          "0.5": 1.0,
+          "0.9": 1.0
+        },
+        "num_cases": 3,
+        "trials_per_depth": 1,
+        "depths": [
+          0.1,
+          0.5,
+          0.9
+        ]
+      }
+    },
+    "fast_sliding_window@cap512": {
+      "perplexity": {
+        "perplexity": 21.226110458374023,
+        "num_tokens": 1535,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 3.055232084690554,
+        "cache_payload_bytes": 11427840,
+        "cache_final_tokens": 14880,
+        "evictions": 32,
+        "foveated_stats": null
+      },
+      "needle": {
+        "cases": [
+          {
+            "trial": 0,
+            "depth": 0.1,
+            "haystack_offset": 60000,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": " access code for Vault 7 is 12345678901",
+            "hit": false,
+            "needle_insert_at": 197,
+            "live_payload_bytes": 11496960,
+            "evictions": 7
+          },
+          {
+            "trial": 1,
+            "depth": 0.5,
+            "haystack_offset": 60097,
+            "context_tokens": 2048,
+            "needle_code": "7-1-5-3",
+            "generated_text": " access code for Vault 7 is: 1234567890",
+            "hit": false,
+            "needle_insert_at": 988,
+            "live_payload_bytes": 11496960,
+            "evictions": 7
+          },
+          {
+            "trial": 2,
+            "depth": 0.9,
+            "haystack_offset": 60194,
+            "context_tokens": 2048,
+            "needle_code": "2-6-9-4",
+            "generated_text": " access code for Vault 7 is 2-6-9-4.\n",
+            "hit": true,
+            "needle_insert_at": 1779,
+            "live_payload_bytes": 11496960,
+            "evictions": 7
+          }
+        ],
+        "accuracy": 0.3333333333333333,
+        "per_depth_accuracy": {
+          "0.1": 0.0,
+          "0.5": 0.0,
+          "0.9": 1.0
+        },
+        "num_cases": 3,
+        "trials_per_depth": 1,
+        "depths": [
+          0.1,
+          0.5,
+          0.9
+        ]
+      }
+    },
+    "fast_token_importance@cap512": {
+      "perplexity": {
+        "perplexity": 27.808055877685547,
+        "num_tokens": 1535,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 3.3253257328990227,
+        "cache_payload_bytes": 11427840,
+        "cache_final_tokens": 14880,
+        "evictions": 32,
+        "foveated_stats": null
+      },
+      "needle": {
+        "cases": [
+          {
+            "trial": 0,
+            "depth": 0.1,
+            "haystack_offset": 60000,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": "TheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheThe",
+            "hit": false,
+            "needle_insert_at": 197,
+            "live_payload_bytes": 11496960,
+            "evictions": 7
+          },
+          {
+            "trial": 1,
+            "depth": 0.5,
+            "haystack_offset": 60097,
+            "context_tokens": 2048,
+            "needle_code": "7-1-5-3",
+            "generated_text": "Access\n\nassistant\n\"The new employee, John, is very nervous on his",
+            "hit": false,
+            "needle_insert_at": 988,
+            "live_payload_bytes": 11496960,
+            "evictions": 7
+          },
+          {
+            "trial": 2,
+            "depth": 0.9,
+            "haystack_offset": 60194,
+            "context_tokens": 2048,
+            "needle_code": "2-6-9-4",
+            "generated_text": "AccessAccessAccessAccessAccessAccessAccessAccessAccessAccessAccessAccessAccessAccessAccessAccessAccessAccessAccessAccess",
+            "hit": false,
+            "needle_insert_at": 1779,
+            "live_payload_bytes": 11496960,
+            "evictions": 7
+          }
+        ],
+        "accuracy": 0.0,
+        "per_depth_accuracy": {
+          "0.1": 0.0,
+          "0.5": 0.0,
+          "0.9": 0.0
+        },
+        "num_cases": 3,
+        "trials_per_depth": 1,
+        "depths": [
+          0.1,
+          0.5,
+          0.9
+        ]
+      }
+    },
+    "fast_importance@cap512": {
+      "perplexity": {
+        "perplexity": 28.480695724487305,
+        "num_tokens": 1535,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 3.3492263843648207,
+        "cache_payload_bytes": 11427840,
+        "cache_final_tokens": 14880,
+        "evictions": 32,
+        "foveated_stats": null
+      },
+      "needle": {
+        "cases": [
+          {
+            "trial": 0,
+            "depth": 0.1,
+            "haystack_offset": 60000,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": "TheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheThe",
+            "hit": false,
+            "needle_insert_at": 197,
+            "live_payload_bytes": 11496960,
+            "evictions": 7
+          },
+          {
+            "trial": 1,
+            "depth": 0.5,
+            "haystack_offset": 60097,
+            "context_tokens": 2048,
+            "needle_code": "7-1-5-3",
+            "generated_text": "Access\n\nassistant\n\"I am a professional photographer and videographer. I have",
+            "hit": false,
+            "needle_insert_at": 988,
+            "live_payload_bytes": 11496960,
+            "evictions": 7
+          },
+          {
+            "trial": 2,
+            "depth": 0.9,
+            "haystack_offset": 60194,
+            "context_tokens": 2048,
+            "needle_code": "2-6-9-4",
+            "generated_text": "Access\n\nassistant\n\"The ancient civilization of the Sumerians, who flourished",
+            "hit": false,
+            "needle_insert_at": 1779,
+            "live_payload_bytes": 11496960,
+            "evictions": 7
+          }
+        ],
+        "accuracy": 0.0,
+        "per_depth_accuracy": {
+          "0.1": 0.0,
+          "0.5": 0.0,
+          "0.9": 0.0
+        },
+        "num_cases": 3,
+        "trials_per_depth": 1,
+        "depths": [
+          0.1,
+          0.5,
+          0.9
+        ]
+      }
+    },
+    "stream_quant_fast_importance@cap512": {
+      "perplexity": {
+        "perplexity": 28.45403480529785,
+        "num_tokens": 1535,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 3.3482899022801305,
+        "cache_payload_bytes": 6750720,
+        "cache_final_tokens": 14880,
+        "evictions": 32,
+        "foveated_stats": null
+      },
+      "needle": {
+        "cases": [
+          {
+            "trial": 0,
+            "depth": 0.1,
+            "haystack_offset": 60000,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": "TheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheThe",
+            "hit": false,
+            "needle_insert_at": 197,
+            "live_payload_bytes": 6819840,
+            "evictions": 7
+          },
+          {
+            "trial": 1,
+            "depth": 0.5,
+            "haystack_offset": 60097,
+            "context_tokens": 2048,
+            "needle_code": "7-1-5-3",
+            "generated_text": "Access\n\nassistant\n\"I am a professional photographer and videographer. I have",
+            "hit": false,
+            "needle_insert_at": 988,
+            "live_payload_bytes": 6819840,
+            "evictions": 7
+          },
+          {
+            "trial": 2,
+            "depth": 0.9,
+            "haystack_offset": 60194,
+            "context_tokens": 2048,
+            "needle_code": "2-6-9-4",
+            "generated_text": "Access\n\nassistant\n\"The ancient civilization of the Sumerians, who flourished",
+            "hit": false,
+            "needle_insert_at": 1779,
+            "live_payload_bytes": 6819840,
+            "evictions": 7
+          }
+        ],
+        "accuracy": 0.0,
+        "per_depth_accuracy": {
+          "0.1": 0.0,
+          "0.5": 0.0,
+          "0.9": 0.0
+        },
+        "num_cases": 3,
+        "trials_per_depth": 1,
+        "depths": [
+          0.1,
+          0.5,
+          0.9
+        ]
+      }
+    },
+    "fast_sliding_window@cap1024": {
+      "perplexity": {
+        "perplexity": 20.874706268310547,
+        "num_tokens": 1535,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 3.038538273615635,
+        "cache_payload_bytes": 23224320,
+        "cache_final_tokens": 30240,
+        "evictions": 16,
+        "foveated_stats": null
+      },
+      "needle": {
+        "cases": [
+          {
+            "trial": 0,
+            "depth": 0.1,
+            "haystack_offset": 60000,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": " access code for Vault 7 is 1234567890.",
+            "hit": false,
+            "needle_insert_at": 197,
+            "live_payload_bytes": 23293440,
+            "evictions": 5
+          },
+          {
+            "trial": 1,
+            "depth": 0.5,
+            "haystack_offset": 60097,
+            "context_tokens": 2048,
+            "needle_code": "7-1-5-3",
+            "generated_text": " access code for Vault 7 is: 1234567890",
+            "hit": false,
+            "needle_insert_at": 988,
+            "live_payload_bytes": 23293440,
+            "evictions": 5
+          },
+          {
+            "trial": 2,
+            "depth": 0.9,
+            "haystack_offset": 60194,
+            "context_tokens": 2048,
+            "needle_code": "2-6-9-4",
+            "generated_text": " access code for Vault 7 is 2-6-9-4.\n",
+            "hit": true,
+            "needle_insert_at": 1779,
+            "live_payload_bytes": 23293440,
+            "evictions": 5
+          }
+        ],
+        "accuracy": 0.3333333333333333,
+        "per_depth_accuracy": {
+          "0.1": 0.0,
+          "0.5": 0.0,
+          "0.9": 1.0
+        },
+        "num_cases": 3,
+        "trials_per_depth": 1,
+        "depths": [
+          0.1,
+          0.5,
+          0.9
+        ]
+      }
+    },
+    "fast_token_importance@cap1024": {
+      "perplexity": {
+        "perplexity": 22.49272918701172,
+        "num_tokens": 1535,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 3.1131921824104234,
+        "cache_payload_bytes": 23224320,
+        "cache_final_tokens": 30240,
+        "evictions": 16,
+        "foveated_stats": null
+      },
+      "needle": {
+        "cases": [
+          {
+            "trial": 0,
+            "depth": 0.1,
+            "haystack_offset": 60000,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": "AccessCodeForThisItemIs:\n\nI'm looking for a code that can be used to",
+            "hit": false,
+            "needle_insert_at": 197,
+            "live_payload_bytes": 23293440,
+            "evictions": 5
+          },
+          {
+            "trial": 1,
+            "depth": 0.5,
+            "haystack_offset": 60097,
+            "context_tokens": 2048,
+            "needle_code": "7-1-5-3",
+            "generated_text": "Code\nsystem\n\nuser\nI am writing a story about a young woman",
+            "hit": false,
+            "needle_insert_at": 988,
+            "live_payload_bytes": 23293440,
+            "evictions": 5
+          },
+          {
+            "trial": 2,
+            "depth": 0.9,
+            "haystack_offset": 60194,
+            "context_tokens": 2048,
+            "needle_code": "2-6-9-4",
+            "generated_text": "Code\nsystem\n\nuser\nI am writing a story about a young woman",
+            "hit": false,
+            "needle_insert_at": 1779,
+            "live_payload_bytes": 23293440,
+            "evictions": 5
+          }
+        ],
+        "accuracy": 0.0,
+        "per_depth_accuracy": {
+          "0.1": 0.0,
+          "0.5": 0.0,
+          "0.9": 0.0
+        },
+        "num_cases": 3,
+        "trials_per_depth": 1,
+        "depths": [
+          0.1,
+          0.5,
+          0.9
+        ]
+      }
+    },
+    "fast_importance@cap1024": {
+      "perplexity": {
+        "perplexity": 22.664180755615234,
+        "num_tokens": 1535,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 3.1207858306188925,
+        "cache_payload_bytes": 23224320,
+        "cache_final_tokens": 30240,
+        "evictions": 16,
+        "foveated_stats": null
+      },
+      "needle": {
+        "cases": [
+          {
+            "trial": 0,
+            "depth": 0.1,
+            "haystack_offset": 60000,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": "AccessCodeForThisItemIs:\n\nI'm trying to find the access code for a specific",
+            "hit": false,
+            "needle_insert_at": 197,
+            "live_payload_bytes": 23293440,
+            "evictions": 5
+          },
+          {
+            "trial": 1,
+            "depth": 0.5,
+            "haystack_offset": 60097,
+            "context_tokens": 2048,
+            "needle_code": "7-1-5-3",
+            "generated_text": "Code\nsystem\n\nuser\nI am writing a story about a young woman",
+            "hit": false,
+            "needle_insert_at": 988,
+            "live_payload_bytes": 23293440,
+            "evictions": 5
+          },
+          {
+            "trial": 2,
+            "depth": 0.9,
+            "haystack_offset": 60194,
+            "context_tokens": 2048,
+            "needle_code": "2-6-9-4",
+            "generated_text": "Code:\nassistant\nThe access code for the vault is:\n\nAccess Code",
+            "hit": false,
+            "needle_insert_at": 1779,
+            "live_payload_bytes": 23293440,
+            "evictions": 5
+          }
+        ],
+        "accuracy": 0.0,
+        "per_depth_accuracy": {
+          "0.1": 0.0,
+          "0.5": 0.0,
+          "0.9": 0.0
+        },
+        "num_cases": 3,
+        "trials_per_depth": 1,
+        "depths": [
+          0.1,
+          0.5,
+          0.9
+        ]
+      }
+    },
+    "stream_quant_fast_importance@cap1024": {
+      "perplexity": {
+        "perplexity": 22.671567916870117,
+        "num_tokens": 1535,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 3.1211115635179154,
+        "cache_payload_bytes": 13201920,
+        "cache_final_tokens": 30240,
+        "evictions": 16,
+        "foveated_stats": null
+      },
+      "needle": {
+        "cases": [
+          {
+            "trial": 0,
+            "depth": 0.1,
+            "haystack_offset": 60000,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": "AccessCodeForThisItemIs:\n\nI'm sorry for the inconvenience, but as an AI",
+            "hit": false,
+            "needle_insert_at": 197,
+            "live_payload_bytes": 13271040,
+            "evictions": 5
+          },
+          {
+            "trial": 1,
+            "depth": 0.5,
+            "haystack_offset": 60097,
+            "context_tokens": 2048,
+            "needle_code": "7-1-5-3",
+            "generated_text": "Code\nsystem\n\nuser\nI am writing a story about a young woman",
+            "hit": false,
+            "needle_insert_at": 988,
+            "live_payload_bytes": 13271040,
+            "evictions": 5
+          },
+          {
+            "trial": 2,
+            "depth": 0.9,
+            "haystack_offset": 60194,
+            "context_tokens": 2048,
+            "needle_code": "2-6-9-4",
+            "generated_text": "Code:\nassistant\nThe access code for the vault is:\n\nAccess Code",
+            "hit": false,
+            "needle_insert_at": 1779,
+            "live_payload_bytes": 13271040,
+            "evictions": 5
+          }
+        ],
+        "accuracy": 0.0,
+        "per_depth_accuracy": {
+          "0.1": 0.0,
+          "0.5": 0.0,
+          "0.9": 0.0
+        },
+        "num_cases": 3,
+        "trials_per_depth": 1,
+        "depths": [
+          0.1,
+          0.5,
+          0.9
+        ]
+      }
+    }
+  },
+  "raw_latency_samples": {
+    "full_cache": [
+      59.292941664656006,
+      58.89532500198887,
+      48.45031666142555,
+      54.175433334118374,
+      48.99315001481833
+    ],
+    "stream_quant_full": [
+      68.34182500703416,
+      65.01954999597122,
+      66.64705000487932,
+      64.86636667492955,
+      65.52835833766342
+    ],
+    "fast_sliding_window@cap512": [
+      47.99396666445924,
+      47.18842500490913,
+      47.27465833517878,
+      50.92281667263402,
+      41.71525000128895
+    ],
+    "fast_token_importance@cap512": [
+      55.19499166014915,
+      56.32500833598897,
+      56.64258332399186,
+      67.23961666284595,
+      51.24438333344491
+    ],
+    "fast_importance@cap512": [
+      62.45520831726026,
+      54.85380834337169,
+      59.395574983985476,
+      58.042366673665434,
+      54.78549165127333
+    ],
+    "stream_quant_fast_importance@cap512": [
+      62.6644416624913,
+      74.90037500489659,
+      78.06171666500934,
+      96.69439168161868,
+      75.24765833416798
+    ],
+    "fast_sliding_window@cap1024": [
+      38.37106665984417,
+      47.408408349535115,
+      43.823191658399686,
+      42.39227500026269,
+      50.315941664545484
+    ],
+    "fast_token_importance@cap1024": [
+      45.94060833430073,
+      55.658283352386206,
+      53.04673333012033,
+      58.09144999269241,
+      63.51850001859324
+    ],
+    "fast_importance@cap1024": [
+      43.33848333044443,
+      57.85081666545011,
+      55.10817501150692,
+      44.98713333547736,
+      56.79944999186167
+    ],
+    "stream_quant_fast_importance@cap1024": [
+      74.21960000647232,
+      74.0629166684812,
+      62.711249993299134,
+      64.13658333864684,
+      80.52568333611514
+    ]
+  },
+  "elapsed_seconds": 225.5
+}

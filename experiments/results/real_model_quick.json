@@ -1,0 +1,769 @@
+{
+  "experiment": "real-model-kv-cache-quick",
+  "timestamp": "2026-12-29T09:30:35",
+  "mode": "quick",
+  "command": "experiments/scripts/bench_real_model.py --quick",
+  "objective": "quality-constrained performance on a pretrained LM: perplexity <= full_cache * 1.01, minimise median TPOT and live payload bytes",
+  "provenance": {
+    "model_id": "HuggingFaceTB/SmolLM2-135M-Instruct",
+    "requested_model_id": "HuggingFaceTB/SmolLM2-135M-Instruct",
+    "model_revision": "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+    "model_config": {
+      "model_type": "llama",
+      "num_layers": 30,
+      "num_heads": 9,
+      "num_kv_heads": 3,
+      "head_dim": 64,
+      "hidden_size": 576,
+      "vocab_size": 49152,
+      "attention_implementation": "eager"
+    },
+    "num_parameters": 134515008,
+    "dtype": "torch.float16",
+    "weights_are_random": false,
+    "seed": 0,
+    "hardware": {
+      "device_type": "cuda",
+      "device_name": "NVIDIA GeForce RTX 3050 Laptop GPU",
+      "total_memory_bytes": 4294443008,
+      "compute_capability": "8.6",
+      "torch_version": "2.14.1+cu126",
+      "cuda_version": "12.6",
+      "python_version": "Windows-10-10.0.26300-SP0"
+    },
+    "corpus": {
+      "source": "Salesforce/wikitext/wikitext-2-raw-v1/test",
+      "text_sha256": "696cca6b65a171b0a358a4be6732cdfdf2dd6164a32e20fd70e3c13fc4dfae83",
+      "num_chars": 1294336,
+      "num_tokens": 304986,
+      "sample_text": "\n\n = Robert Boulter = \n\n\n\n\n Robert Boulter is an English film , television and theatre actor . He had a guest @-@ starring role on the television series The Bill in 2000 . This was followed by a starring role in the play Herons written by S"
+    },
+    "workload": {
+      "ppl_offset_tokens": 1000,
+      "ppl_tokens": 768,
+      "ppl_chunk_size": 32,
+      "latency_offset_tokens": 20000,
+      "latency_ctx_tokens": 1024,
+      "new_tokens": 12,
+      "prefill_chunk": 256,
+      "needle_offset_tokens": 60000,
+      "needle_ctx_tokens": 2048,
+      "needle_sentence": "The access code for Vault 7 is 4-8-2-9. Remember this code carefully.",
+      "needle_question": "What is the access code for Vault 7? Reply with only the code.",
+      "needle_depths": [
+        0.1,
+        0.9
+      ],
+      "needle_max_new_tokens": 18,
+      "repetitions": 5,
+      "ordering": "alternating forward / reverse",
+      "attention_sinks": 4,
+      "capacity": 256
+    }
+  },
+  "quality_gates": {
+    "perplexity_tolerance": 0.01,
+    "full_cache_perplexity": 25.99076271057129,
+    "full_cache_needle_accuracy": 1.0,
+    "needle_test_is_diagnostic": true,
+    "needle_caveat": "small number of depths (not a statistical benchmark); report exact generated strings in quality_details"
+  },
+  "compatibility_notes": [
+    "src/uniqkache/models/hf_backend.py on transformers 5.10.4 returns no attention weights (sdpa ignores output_attentions and LlamaModel no longer collects all_attentions), so attention_based / token_importance / fast_importance / lru silently receive zero attention signal there.",
+    "UniqKacheLayer.__init__ calls super().__init__() which executes self.keys = None; on the reference LayerStorage this writes store._keys = None and wipes its live K/V buffer while metadata.num_tokens stays unchanged (NaN logits). FastKVCache / StreamingQuantKVCache have a plain _keys attribute and are unaffected. This harness uses _SafeUniqKacheLayer / _SafeUniqKacheHFCache (harness-local subclasses) that skip that setter, without modifying src/.",
+    "RealHFModel uses attn_implementation='eager' and transient forward hooks to feed cache.note_attention immediately after each layer's cache update, so attention-based policies receive real probabilities without holding all 30 layers' attention tensors at once.",
+    "Every forward defers cache enforcement so HF's causal mask size matches the exact key count appended during that pass; this avoids a mask/KV mismatch when evict_block > 0.",
+    "Prefill is chunked to keep 2K-4K contexts within 4 GB VRAM; all arms use the same chunk size and the same pretrained model instance."
+  ],
+  "results": [
+    {
+      "name": "full_cache",
+      "backend": "reference",
+      "policy": "full_cache",
+      "capacity": null,
+      "evict_block": 0,
+      "quant_block_size": null,
+      "quant_residual": null,
+      "tpot_median_ms": 47.60290833655745,
+      "tpot_cv": 0.06299259942118439,
+      "tpot_raw_samples_ms": [
+        53.01068334180551,
+        47.63287500827573,
+        47.60290833655745,
+        45.47068333098044,
+        44.2630166556531
+      ],
+      "prefill_median_ms": 188.41369997244328,
+      "live_payload_bytes": 23869440,
+      "cache_bytes_total": 47185920,
+      "cache_compression_ratio": 1.0,
+      "cache_final_tokens": 31080,
+      "evictions": 0,
+      "perplexity": 25.99076271057129,
+      "perplexity_delta_pct": 0.0,
+      "needle_accuracy": 1.0,
+      "passes_quality_gate": true,
+      "speedup_vs_full_cache": 1.0,
+      "payload_reduction_vs_full_cache_pct": 0.0
+    },
+    {
+      "name": "sliding_window",
+      "backend": "reference",
+      "policy": "sliding_window",
+      "capacity": 256,
+      "evict_block": 0,
+      "quant_block_size": null,
+      "quant_residual": null,
+      "tpot_median_ms": 69.23937499717188,
+      "tpot_cv": 0.006346991160173588,
+      "tpot_raw_samples_ms": [
+        69.2076583315308,
+        69.23937499717188,
+        69.299850006549,
+        70.20848333195318,
+        68.90315000297657
+      ],
+      "prefill_median_ms": 251.98130001081154,
+      "live_payload_bytes": 5898240,
+      "cache_bytes_total": 5898240,
+      "cache_compression_ratio": 1.0,
+      "cache_final_tokens": 7680,
+      "evictions": 15,
+      "perplexity": 27.89907455444336,
+      "perplexity_delta_pct": 7.342269502140843,
+      "needle_accuracy": 0.0,
+      "passes_quality_gate": false,
+      "speedup_vs_full_cache": 0.6875121033155168,
+      "payload_reduction_vs_full_cache_pct": 75.2895752895753
+    },
+    {
+      "name": "attention_based",
+      "backend": "reference",
+      "policy": "attention_based",
+      "capacity": 256,
+      "evict_block": 0,
+      "quant_block_size": null,
+      "quant_residual": null,
+      "tpot_median_ms": 73.94302500567089,
+      "tpot_cv": 0.03388505073579648,
+      "tpot_raw_samples_ms": [
+        73.6447416760105,
+        72.79227500354561,
+        79.71014166347838,
+        73.94302500567089,
+        76.82989167127137
+      ],
+      "prefill_median_ms": 272.19490002607927,
+      "live_payload_bytes": 5898240,
+      "cache_bytes_total": 5898240,
+      "cache_compression_ratio": 1.0,
+      "cache_final_tokens": 7680,
+      "evictions": 15,
+      "perplexity": 32.478084564208984,
+      "perplexity_delta_pct": 24.960105734023305,
+      "needle_accuracy": 0.0,
+      "passes_quality_gate": false,
+      "speedup_vs_full_cache": 0.6437782107630389,
+      "payload_reduction_vs_full_cache_pct": 75.2895752895753
+    },
+    {
+      "name": "token_importance",
+      "backend": "reference",
+      "policy": "token_importance",
+      "capacity": 256,
+      "evict_block": 0,
+      "quant_block_size": null,
+      "quant_residual": null,
+      "tpot_median_ms": 97.70198333717417,
+      "tpot_cv": 0.025211976934458917,
+      "tpot_raw_samples_ms": [
+        97.70198333717417,
+        97.44588333220842,
+        97.34517499843302,
+        100.95211667066906,
+        103.65240833198186
+      ],
+      "prefill_median_ms": 350.0253999955021,
+      "live_payload_bytes": 5898240,
+      "cache_bytes_total": 5898240,
+      "cache_compression_ratio": 1.0,
+      "cache_final_tokens": 7680,
+      "evictions": 15,
+      "perplexity": 32.74915313720703,
+      "perplexity_delta_pct": 26.003047705432994,
+      "needle_accuracy": 0.0,
+      "passes_quality_gate": false,
+      "speedup_vs_full_cache": 0.4872256090470299,
+      "payload_reduction_vs_full_cache_pct": 75.2895752895753
+    },
+    {
+      "name": "fast_sliding_window",
+      "backend": "fast",
+      "policy": "sliding_window",
+      "capacity": 256,
+      "evict_block": 16,
+      "quant_block_size": null,
+      "quant_residual": null,
+      "tpot_median_ms": 41.85696667021451,
+      "tpot_cv": 0.019584623787349844,
+      "tpot_raw_samples_ms": [
+        41.17602499415322,
+        41.85696667021451,
+        42.49365834402852,
+        41.428449995388895,
+        43.47079166715654
+      ],
+      "prefill_median_ms": 240.30979996314272,
+      "live_payload_bytes": 5806080,
+      "cache_bytes_total": 11796480,
+      "cache_compression_ratio": 0.4921875,
+      "cache_final_tokens": 7560,
+      "evictions": 3,
+      "perplexity": 28.710895538330078,
+      "perplexity_delta_pct": 10.465767619248906,
+      "needle_accuracy": 0.0,
+      "passes_quality_gate": false,
+      "speedup_vs_full_cache": 1.1372756347017319,
+      "payload_reduction_vs_full_cache_pct": 75.67567567567568
+    },
+    {
+      "name": "fast_token_importance",
+      "backend": "fast",
+      "policy": "token_importance",
+      "capacity": 256,
+      "evict_block": 16,
+      "quant_block_size": null,
+      "quant_residual": null,
+      "tpot_median_ms": 50.85161666405232,
+      "tpot_cv": 0.028469404525758815,
+      "tpot_raw_samples_ms": [
+        49.48403332673479,
+        48.85827501129825,
+        52.82774999795947,
+        51.71316666140532,
+        50.85161666405232
+      ],
+      "prefill_median_ms": 338.1436000345275,
+      "live_payload_bytes": 5806080,
+      "cache_bytes_total": 11796480,
+      "cache_compression_ratio": 0.4921875,
+      "cache_final_tokens": 7560,
+      "evictions": 3,
+      "perplexity": 33.81626892089844,
+      "perplexity_delta_pct": 30.10879787357783,
+      "needle_accuracy": 0.0,
+      "passes_quality_gate": false,
+      "speedup_vs_full_cache": 0.9361139617456562,
+      "payload_reduction_vs_full_cache_pct": 75.67567567567568
+    },
+    {
+      "name": "fast_importance",
+      "backend": "fast",
+      "policy": "fast_importance",
+      "capacity": 256,
+      "evict_block": 16,
+      "quant_block_size": null,
+      "quant_residual": null,
+      "tpot_median_ms": 49.996891660460584,
+      "tpot_cv": 0.01294366199213475,
+      "tpot_raw_samples_ms": [
+        50.25244999948578,
+        48.85810000511507,
+        48.86295833178641,
+        49.996891660460584,
+        50.228674993074186
+      ],
+      "prefill_median_ms": 321.02000003214926,
+      "live_payload_bytes": 5806080,
+      "cache_bytes_total": 11796480,
+      "cache_compression_ratio": 0.4921875,
+      "cache_final_tokens": 7560,
+      "evictions": 3,
+      "perplexity": 34.616432189941406,
+      "perplexity_delta_pct": 33.187442690405454,
+      "needle_accuracy": 0.0,
+      "passes_quality_gate": false,
+      "speedup_vs_full_cache": 0.9521173568116758,
+      "payload_reduction_vs_full_cache_pct": 75.67567567567568
+    },
+    {
+      "name": "stream_quant_full",
+      "backend": "stream_quant",
+      "policy": "full_cache",
+      "capacity": null,
+      "evict_block": 0,
+      "quant_block_size": 32,
+      "quant_residual": 32,
+      "tpot_median_ms": 58.54834166530054,
+      "tpot_cv": 0.01634835277229457,
+      "tpot_raw_samples_ms": [
+        59.97211665574772,
+        58.54834166530054,
+        57.282333330173664,
+        59.18819999108867,
+        57.810691670359425
+      ],
+      "prefill_median_ms": 602.3183999932371,
+      "live_payload_bytes": 13512960,
+      "cache_bytes_total": 13512960,
+      "cache_compression_ratio": 1.7664109121909632,
+      "cache_final_tokens": 31080,
+      "evictions": 0,
+      "perplexity": 25.988643646240234,
+      "perplexity_delta_pct": -0.008153144079118522,
+      "needle_accuracy": 1.0,
+      "passes_quality_gate": true,
+      "speedup_vs_full_cache": 0.8130530597892228,
+      "payload_reduction_vs_full_cache_pct": 43.38803088803089
+    },
+    {
+      "name": "stream_quant_fast_importance",
+      "backend": "stream_quant",
+      "policy": "fast_importance",
+      "capacity": 256,
+      "evict_block": 16,
+      "quant_block_size": 32,
+      "quant_residual": 32,
+      "tpot_median_ms": 65.61768332418676,
+      "tpot_cv": 0.02665752828434284,
+      "tpot_raw_samples_ms": [
+        69.39057499888197,
+        64.45687499945052,
+        65.61768332418676,
+        67.13035833187557,
+        65.06133333702262
+      ],
+      "prefill_median_ms": 997.972400044091,
+      "live_payload_bytes": 3801600,
+      "cache_bytes_total": 3801600,
+      "cache_compression_ratio": 1.5272727272727273,
+      "cache_final_tokens": 7560,
+      "evictions": 3,
+      "perplexity": 34.57415008544922,
+      "perplexity_delta_pct": 33.024761414126516,
+      "needle_accuracy": 0.0,
+      "passes_quality_gate": false,
+      "speedup_vs_full_cache": 0.7254585338128047,
+      "payload_reduction_vs_full_cache_pct": 84.07335907335907
+    }
+  ],
+  "quality_details": {
+    "full_cache": {
+      "perplexity": {
+        "perplexity": 25.99076271057129,
+        "num_tokens": 767,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 3.2577411994784877,
+        "cache_payload_bytes": 17694720,
+        "cache_final_tokens": 23040,
+        "evictions": 0
+      },
+      "needle": {
+        "cases": [
+          {
+            "depth": 0.1,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": " access code for Vault 7 is 4-8-2-9.",
+            "hit": true,
+            "needle_insert_at": 197,
+            "live_payload_bytes": 47600640,
+            "evictions": 0
+          },
+          {
+            "depth": 0.9,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": " access code for Vault 7 is 4-8-2-9.",
+            "hit": true,
+            "needle_insert_at": 1779,
+            "live_payload_bytes": 47600640,
+            "evictions": 0
+          }
+        ],
+        "accuracy": 1.0,
+        "num_cases": 2
+      }
+    },
+    "sliding_window": {
+      "perplexity": {
+        "perplexity": 27.89907455444336,
+        "num_tokens": 767,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 3.328593546284224,
+        "cache_payload_bytes": 5898240,
+        "cache_final_tokens": 7680,
+        "evictions": 16
+      },
+      "needle": {
+        "cases": [
+          {
+            "depth": 0.1,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": " access code for Vault 7 is 123456789",
+            "hit": false,
+            "needle_insert_at": 197,
+            "live_payload_bytes": 5898240,
+            "evictions": 25
+          },
+          {
+            "depth": 0.9,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": " access code for Vault 7 is: 12345678",
+            "hit": false,
+            "needle_insert_at": 1779,
+            "live_payload_bytes": 5898240,
+            "evictions": 25
+          }
+        ],
+        "accuracy": 0.0,
+        "num_cases": 2
+      }
+    },
+    "attention_based": {
+      "perplexity": {
+        "perplexity": 32.478084564208984,
+        "num_tokens": 767,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 3.480565514993481,
+        "cache_payload_bytes": 5898240,
+        "cache_final_tokens": 7680,
+        "evictions": 16
+      },
+      "needle": {
+        "cases": [
+          {
+            "depth": 0.1,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": "TheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheThe",
+            "hit": false,
+            "needle_insert_at": 197,
+            "live_payload_bytes": 5898240,
+            "evictions": 25
+          },
+          {
+            "depth": 0.9,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": "TheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheThe",
+            "hit": false,
+            "needle_insert_at": 1779,
+            "live_payload_bytes": 5898240,
+            "evictions": 25
+          }
+        ],
+        "accuracy": 0.0,
+        "num_cases": 2
+      }
+    },
+    "token_importance": {
+      "perplexity": {
+        "perplexity": 32.74915313720703,
+        "num_tokens": 767,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 3.488877118644068,
+        "cache_payload_bytes": 5898240,
+        "cache_final_tokens": 7680,
+        "evictions": 16
+      },
+      "needle": {
+        "cases": [
+          {
+            "depth": 0.1,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": "TheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheThe",
+            "hit": false,
+            "needle_insert_at": 197,
+            "live_payload_bytes": 5898240,
+            "evictions": 25
+          },
+          {
+            "depth": 0.9,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": "TheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheThe",
+            "hit": false,
+            "needle_insert_at": 1779,
+            "live_payload_bytes": 5898240,
+            "evictions": 25
+          }
+        ],
+        "accuracy": 0.0,
+        "num_cases": 2
+      }
+    },
+    "fast_sliding_window": {
+      "perplexity": {
+        "perplexity": 28.710895538330078,
+        "num_tokens": 767,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 3.3572767275097783,
+        "cache_payload_bytes": 5529600,
+        "cache_final_tokens": 7200,
+        "evictions": 16
+      },
+      "needle": {
+        "cases": [
+          {
+            "depth": 0.1,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": " access code for Vault 7 is 123456789",
+            "hit": false,
+            "needle_insert_at": 197,
+            "live_payload_bytes": 5552640,
+            "evictions": 8
+          },
+          {
+            "depth": 0.9,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": " access code for Vault 7 is: 12345678",
+            "hit": false,
+            "needle_insert_at": 1779,
+            "live_payload_bytes": 5552640,
+            "evictions": 8
+          }
+        ],
+        "accuracy": 0.0,
+        "num_cases": 2
+      }
+    },
+    "fast_token_importance": {
+      "perplexity": {
+        "perplexity": 33.81626892089844,
+        "num_tokens": 767,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 3.5209419817470664,
+        "cache_payload_bytes": 5529600,
+        "cache_final_tokens": 7200,
+        "evictions": 16
+      },
+      "needle": {
+        "cases": [
+          {
+            "depth": 0.1,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": "TheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheThe",
+            "hit": false,
+            "needle_insert_at": 197,
+            "live_payload_bytes": 5552640,
+            "evictions": 8
+          },
+          {
+            "depth": 0.9,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": "TheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheThe",
+            "hit": false,
+            "needle_insert_at": 1779,
+            "live_payload_bytes": 5552640,
+            "evictions": 8
+          }
+        ],
+        "accuracy": 0.0,
+        "num_cases": 2
+      }
+    },
+    "fast_importance": {
+      "perplexity": {
+        "perplexity": 34.616432189941406,
+        "num_tokens": 767,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 3.544328552803129,
+        "cache_payload_bytes": 5529600,
+        "cache_final_tokens": 7200,
+        "evictions": 16
+      },
+      "needle": {
+        "cases": [
+          {
+            "depth": 0.1,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": "TheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheThe",
+            "hit": false,
+            "needle_insert_at": 197,
+            "live_payload_bytes": 5552640,
+            "evictions": 8
+          },
+          {
+            "depth": 0.9,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": "TheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheThe",
+            "hit": false,
+            "needle_insert_at": 1779,
+            "live_payload_bytes": 5552640,
+            "evictions": 8
+          }
+        ],
+        "accuracy": 0.0,
+        "num_cases": 2
+      }
+    },
+    "stream_quant_full": {
+      "perplexity": {
+        "perplexity": 25.988643646240234,
+        "num_tokens": 767,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 3.257659713168188,
+        "cache_payload_bytes": 10010880,
+        "cache_final_tokens": 23040,
+        "evictions": 0
+      },
+      "needle": {
+        "cases": [
+          {
+            "depth": 0.1,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": " access code for Vault 7 is 4-8-2-9.",
+            "hit": true,
+            "needle_insert_at": 197,
+            "live_payload_bytes": 26553600,
+            "evictions": 0
+          },
+          {
+            "depth": 0.9,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": " access code for Vault 7 is 4-8-2-9.",
+            "hit": true,
+            "needle_insert_at": 1779,
+            "live_payload_bytes": 26553600,
+            "evictions": 0
+          }
+        ],
+        "accuracy": 1.0,
+        "num_cases": 2
+      }
+    },
+    "stream_quant_fast_importance": {
+      "perplexity": {
+        "perplexity": 34.57415008544922,
+        "num_tokens": 767,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 3.5431062581486312,
+        "cache_payload_bytes": 3525120,
+        "cache_final_tokens": 7200,
+        "evictions": 16
+      },
+      "needle": {
+        "cases": [
+          {
+            "depth": 0.1,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": "TheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheThe",
+            "hit": false,
+            "needle_insert_at": 197,
+            "live_payload_bytes": 3548160,
+            "evictions": 8
+          },
+          {
+            "depth": 0.9,
+            "context_tokens": 2048,
+            "needle_code": "4-8-2-9",
+            "generated_text": "TheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheTheThe",
+            "hit": false,
+            "needle_insert_at": 1779,
+            "live_payload_bytes": 3548160,
+            "evictions": 8
+          }
+        ],
+        "accuracy": 0.0,
+        "num_cases": 2
+      }
+    }
+  },
+  "raw_latency_samples": {
+    "full_cache": [
+      53.01068334180551,
+      47.63287500827573,
+      47.60290833655745,
+      45.47068333098044,
+      44.2630166556531
+    ],
+    "sliding_window": [
+      69.2076583315308,
+      69.23937499717188,
+      69.299850006549,
+      70.20848333195318,
+      68.90315000297657
+    ],
+    "attention_based": [
+      73.6447416760105,
+      72.79227500354561,
+      79.71014166347838,
+      73.94302500567089,
+      76.82989167127137
+    ],
+    "token_importance": [
+      97.70198333717417,
+      97.44588333220842,
+      97.34517499843302,
+      100.95211667066906,
+      103.65240833198186
+    ],
+    "fast_sliding_window": [
+      41.17602499415322,
+      41.85696667021451,
+      42.49365834402852,
+      41.428449995388895,
+      43.47079166715654
+    ],
+    "fast_token_importance": [
+      49.48403332673479,
+      48.85827501129825,
+      52.82774999795947,
+      51.71316666140532,
+      50.85161666405232
+    ],
+    "fast_importance": [
+      50.25244999948578,
+      48.85810000511507,
+      48.86295833178641,
+      49.996891660460584,
+      50.228674993074186
+    ],
+    "stream_quant_full": [
+      59.97211665574772,
+      58.54834166530054,
+      57.282333330173664,
+      59.18819999108867,
+      57.810691670359425
+    ],
+    "stream_quant_fast_importance": [
+      69.39057499888197,
+      64.45687499945052,
+      65.61768332418676,
+      67.13035833187557,
+      65.06133333702262
+    ]
+  },
+  "elapsed_seconds": 110.1
+}

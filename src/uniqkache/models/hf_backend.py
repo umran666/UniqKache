@@ -21,7 +21,8 @@ from __future__ import annotations
 
 import inspect
 import weakref
-from typing import TYPE_CHECKING, Any
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Any, Iterator
 
 import torch
 
@@ -130,6 +131,11 @@ class UniqKacheLayer(_DynamicLayerBase):  # type: ignore[misc,valid-type]
         self.layer_idx = layer_idx
         if _DynamicLayerBase is not object:
             super().__init__()
+        if getattr(kv_cache, "shared_mask_across_layers", False):
+            # HF builds one causal mask for every layer, so per-layer resident
+            # lengths must stay equal; tell the cache to compact to a common
+            # effective budget while it is driven through the HF adapter.
+            kv_cache._hf_shared_mask = True
 
     @property
     def kv_cache(self) -> KVCache:
@@ -145,6 +151,13 @@ class UniqKacheLayer(_DynamicLayerBase):  # type: ignore[misc,valid-type]
 
     @keys.setter
     def keys(self, value: torch.Tensor | None) -> None:
+        # transformers 5.x CacheLayerMixin.__init__ executes ``self.keys = None``.
+        # Ignoring None keeps that initialisation from wiping live storage (on
+        # the reference LayerStorage ``_keys`` is a real property setter that
+        # would otherwise clear ``_keys_buf`` while metadata.num_tokens stays
+        # unchanged).
+        if value is None:
+            return
         store = self.kv_cache.store.layer(self.layer_idx)
         store._keys = value
 
@@ -155,6 +168,8 @@ class UniqKacheLayer(_DynamicLayerBase):  # type: ignore[misc,valid-type]
 
     @values.setter
     def values(self, value: torch.Tensor | None) -> None:
+        if value is None:
+            return
         store = self.kv_cache.store.layer(self.layer_idx)
         store._values = value
 
@@ -173,14 +188,59 @@ class UniqKacheLayer(_DynamicLayerBase):  # type: ignore[misc,valid-type]
         return self.kv_cache.config.capacity_for_layer(self.layer_idx)
 
     def get_mask_sizes(self, query_length: int) -> tuple[int, int]:
+        """Mask KV length matching the keys ``update()`` will return.
+
+        ``update()`` appends ``query_length`` rows and then (only when
+        enforcement is active) trims to the post-enforcement occupancy. Under
+        ``defer_enforcement`` -- which is how ``HFBackend`` and the real-model
+        harness run every forward pass -- ``auto_enforce`` is False, so the
+        resident keys are exactly ``cur_len + query_length``. Capping at
+        ``capacity`` there made the causal mask shorter than the K/V actually
+        returned whenever ``evict_block`` trims below capacity. When enforcement
+        is active we predict the trimmed length instead, so the mask and keys
+        agree in both modes.
+
+        Caches that vary token budgets per layer (FoveatedKV's depth pyramid)
+        share one causal mask across all HF layers, so they must publish the
+        maximum resident length across layers; layers below that length are
+        padded to it in :meth:`update` with masked-out keys.
+        """
+        cache = self.kv_cache
         cur_len = self.get_seq_length()
+        query_length = int(query_length)
+        if getattr(cache, "shared_mask_across_layers", False):
+            cache._hf_shared_mask = True
+            if cache.auto_enforce and cache.config.capacity is not None:
+                predictor = getattr(cache, "expected_tokens_after_append", None)
+                if callable(predictor):
+                    lengths = [
+                        int(predictor(i, query_length)) for i in range(cache.num_layers)
+                    ]
+                    kv_len = max(lengths) if lengths else cur_len + query_length
+                else:
+                    kv_len = max(
+                        cache.num_tokens(i) for i in range(cache.num_layers)
+                    ) + query_length
+            else:
+                kv_len = (
+                    max(cache.num_tokens(i) for i in range(cache.num_layers))
+                    + query_length
+                )
+            cache._pending_mask_len = kv_len
+            return kv_len, 0
+
+        expected = cur_len + query_length
         cap = self.get_max_length()
-        kv_len = (
-            min(cur_len + query_length, cap)
-            if cap is not None and cap > 0 and self.kv_cache.auto_enforce
-            else cur_len + query_length
-        )
-        return kv_len, 0
+        if cap is not None and cap > 0 and cache.auto_enforce and expected > cap:
+            predictor = getattr(cache, "expected_tokens_after_append", None)
+            if callable(predictor):
+                return int(predictor(self.layer_idx, query_length)), 0
+            block = getattr(cache, "evict_block", 0)
+            sinks = getattr(cache.config, "attention_sinks", 0)
+            target = cap - block if block else cap
+            target = max(target, min(sinks + 1, cap), 1)
+            return target, 0
+        return expected, 0
 
     def update(
         self,
@@ -189,8 +249,15 @@ class UniqKacheLayer(_DynamicLayerBase):  # type: ignore[misc,valid-type]
         *args: Any,
         **kwargs: Any,
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        self.kv_cache.append(self.layer_idx, key_states, value_states)
-        k, v = self.kv_cache.get(self.layer_idx)
+        cache = self.kv_cache
+        cache.append(self.layer_idx, key_states, value_states)
+        if getattr(cache, "_hf_sparse_attention", False) and callable(
+            getattr(cache, "attention", None)
+        ):
+            # The patched attention interface reads the cache directly, so
+            # avoid materialising/dequantising every resident token here.
+            return key_states, value_states
+        k, v = cache.get(self.layer_idx)
         return k, v
 
     def reset(self) -> None:
@@ -261,13 +328,7 @@ class UniqKacheHFCache(_CacheBase):  # type: ignore[misc,valid-type]
         if 0 <= layer_idx < len(self.layers):
             return self[layer_idx].get_mask_sizes(query_length)
         cur_len = self.get_seq_length(layer_idx)
-        cap = self.get_max_length(layer_idx)
-        kv_len = (
-            min(cur_len + query_length, cap)
-            if cap is not None and cap > 0
-            else cur_len + query_length
-        )
-        return kv_len, 0
+        return cur_len + query_length, 0
 
     def reset(self) -> None:
         for idx in range(len(self.layers)):
@@ -291,12 +352,16 @@ class HFBackend:
         tokenizer: Any = None,
         revision: str | None = None,
         weights_are_random: bool = False,
+        attn_implementation: str | None = None,
     ) -> None:
         self.model = model.eval()
         self.identifier = identifier
         self.tokenizer = tokenizer
         self.revision = revision
         self._weights_are_random = weights_are_random
+        self.attn_implementation = attn_implementation
+        if attn_implementation is not None:
+            self._set_attn_implementation(attn_implementation)
 
         config = model.config
         self._num_layers = int(getattr(config, "num_hidden_layers", 0))
@@ -341,6 +406,7 @@ class HFBackend:
         device: str = "auto",
         revision: str | None = None,
         local_files_only: bool = False,
+        attn_implementation: str | None = None,
     ) -> HFBackend:
         """Load a model and tokenizer from the Hugging Face Hub or a local cache.
 
@@ -358,12 +424,14 @@ class HFBackend:
             tokenizer = transformers.AutoTokenizer.from_pretrained(
                 model_id, revision=revision, local_files_only=local_files_only
             )
-            model = transformers.AutoModelForCausalLM.from_pretrained(
-                model_id,
-                revision=revision,
-                dtype=dtype,
-                local_files_only=local_files_only,
-            )
+            load_kwargs: dict[str, Any] = {
+                "revision": revision,
+                "dtype": dtype,
+                "local_files_only": local_files_only,
+            }
+            if attn_implementation is not None:
+                load_kwargs["attn_implementation"] = attn_implementation
+            model = transformers.AutoModelForCausalLM.from_pretrained(model_id, **load_kwargs)
         except Exception as exc:
             raise BackendError(
                 f"could not load Hugging Face model {model_id!r} (revision={revision!r}, "
@@ -377,7 +445,41 @@ class HFBackend:
             tokenizer=tokenizer,
             revision=revision,
             weights_are_random=False,
+            attn_implementation=attn_implementation,
         )
+
+    # ------------------------------------------------------------------
+    # Attention implementation / hooks (transformers 5.x sdpa gap)
+    # ------------------------------------------------------------------
+
+    def _set_attn_implementation(self, implementation: str) -> None:
+        """Switch the model's attention backend, tolerating stub models."""
+        setter = getattr(self.model, "set_attn_implementation", None)
+        if callable(setter):
+            try:
+                setter(implementation)
+            except Exception:
+                pass
+        config = getattr(self.model, "config", None)
+        if config is not None:
+            try:
+                config._attn_implementation = implementation
+            except Exception:
+                pass
+
+    def _attention_modules(self) -> list[Any]:
+        """Attention submodules in layer order (Llama-style or generic)."""
+        inner = getattr(self.model, "model", None)
+        layers = getattr(inner, "layers", None)
+        if layers is not None:
+            modules = [getattr(layer, "self_attn", None) for layer in layers]
+            if modules and all(m is not None for m in modules):
+                return modules
+        found: list[Any] = []
+        for name, module in self.model.named_modules():
+            if name.endswith("self_attn") or name.endswith(".attention") or name.endswith(".attn"):
+                found.append(module)
+        return found
 
     # ------------------------------------------------------------------
 
@@ -495,8 +597,57 @@ class HFBackend:
         if self._accepts_position_ids:
             kwargs["position_ids"] = cache_position.unsqueeze(0)
 
-        with torch.no_grad():
-            output = self.model(**kwargs)
+        # transformers 5.x sdpa ignores output_attentions and LlamaModel no
+        # longer collects all_attentions. When attention weights are requested,
+        # switch to eager (if the backend allows it) and capture per-layer
+        # weights from transient forward hooks on the attention modules.
+        wants_attention = bool(
+            return_attention
+            or (
+                cache is not None
+                and cache.policy is not None
+                and getattr(cache.policy, "uses_attention", False)
+            )
+        )
+        handles: list[Any] = []
+        hooked: dict[int, torch.Tensor] = {}
+        if wants_attention:
+            current_impl = getattr(getattr(self.model, "config", None), "_attn_implementation", None)
+            if current_impl not in (None, "eager"):
+                self._set_attn_implementation("eager")
+            for idx, module in enumerate(self._attention_modules()):
+                def _hook(
+                    _mod: Any, _args: Any, output: Any, layer_idx: int = idx
+                ) -> None:
+                    weights = output[1] if isinstance(output, (tuple, list)) and len(output) > 1 else None
+                    if weights is not None:
+                        hooked[layer_idx] = weights
+
+                try:
+                    handles.append(module.register_forward_hook(_hook))
+                except Exception:
+                    continue
+
+        attention_context = (
+            install_cache_attention(self.model, cache)
+            if cache is not None and callable(getattr(cache, "attention", None))
+            else None
+        )
+        try:
+            if attention_context is not None:
+                attention_context.__enter__()
+            try:
+                with torch.no_grad():
+                    output = self.model(**kwargs)
+            finally:
+                if attention_context is not None:
+                    attention_context.__exit__(None, None, None)
+        finally:
+            for handle in handles:
+                try:
+                    handle.remove()
+                except Exception:
+                    pass
 
         output_cache = getattr(output, "past_key_values", past_key_values)
         if cache is not None:
@@ -510,7 +661,12 @@ class HFBackend:
 
         logits = output.logits if hasattr(output, "logits") else output[0]
         attentions = getattr(output, "attentions", None)
-        weights = list(attentions) if attentions is not None else None
+        if attentions is not None:
+            weights = list(attentions)
+        elif hooked:
+            weights = [hooked.get(idx) for idx in range(len(hooked))]
+        else:
+            weights = None
         return logits, weights
 
     def _mirror_into_cache(self, cache: KVCache, start_pos: int, seq: int) -> None:
@@ -556,6 +712,114 @@ class HFBackend:
         run" as reported on the record.
         """
         self._hf_cache = None
+
+
+def _find_attention_modules(model: Any) -> list[Any]:
+    """Attention submodules in layer order (Llama-style or generic)."""
+    inner = getattr(model, "model", model)
+    layers = getattr(inner, "layers", None)
+    if layers is not None:
+        modules = [getattr(layer, "self_attn", None) for layer in layers]
+        if modules and all(m is not None for m in modules):
+            return modules
+    found: list[Any] = []
+    for name, module in model.named_modules():
+        if name.endswith("self_attn") or name.endswith(".attention") or name.endswith(".attn"):
+            found.append(module)
+    return found
+
+
+@contextmanager
+def install_cache_attention(model: Any, cache: Any) -> Iterator[None]:
+    """Route HF attention through ``cache.attention`` for the duration of a forward.
+
+    On transformers 5.x ``LlamaAttention`` calls
+    ``ALL_ATTENTION_FUNCTIONS.get_interface(impl, eager_attention_forward)``.
+    With ``attn_implementation='eager'`` this resolves to the module-global
+    ``eager_attention_forward``; we replace it (and the registry entries for
+    ``eager``/``sdpa`` when present) so a cache exposing ``attention()`` runs
+    its own fused/sparse attention instead of dense eager attention. The
+    original functions and the cache flag are restored on exit.
+    """
+    try:
+        import transformers.models.llama.modeling_llama as llama_mod
+    except ImportError:
+        llama_mod = None  # type: ignore[assignment]
+
+    modules = _find_attention_modules(model)
+    attached: list[Any] = []
+    for idx, module in enumerate(modules):
+        if getattr(module, "_uniqkache_cache", None) is not cache:
+            try:
+                module._uniqkache_cache = cache
+                attached.append(module)
+            except Exception:
+                pass
+        if getattr(module, "layer_idx", None) is None:
+            try:
+                module.layer_idx = idx
+            except Exception:
+                pass
+
+    originals: dict[str, Any] = {}
+    if llama_mod is not None:
+        original_eager = getattr(llama_mod, "eager_attention_forward", None)
+
+        def _patched(
+            module: Any,
+            query: torch.Tensor,
+            key: torch.Tensor,
+            value: torch.Tensor,
+            attention_mask: torch.Tensor | None,
+            scaling: float,
+            dropout: float = 0.0,
+            **kwargs: Any,
+        ) -> tuple[torch.Tensor, torch.Tensor | None]:
+            target = getattr(module, "_uniqkache_cache", None)
+            if target is None or not callable(getattr(target, "attention", None)):
+                return original_eager(
+                    module, query, key, value, attention_mask, scaling, dropout=dropout, **kwargs
+                )
+            layer_idx = int(getattr(module, "layer_idx", 0))
+            tq = int(query.shape[2])
+            mask = attention_mask if tq > 1 else None
+            out, weights = target.attention(
+                layer_idx,
+                query,
+                attn_mask=mask,
+                scale=float(scaling),
+                return_weights=False,
+            )
+            return out.transpose(1, 2).contiguous(), weights
+
+        originals["eager"] = original_eager
+        llama_mod.eager_attention_forward = _patched
+        registry = getattr(llama_mod, "ALL_ATTENTION_FUNCTIONS", None)
+        if registry is not None:
+            for impl in ("eager", "sdpa"):
+                if impl in registry:
+                    originals[f"registry:{impl}"] = registry[impl]
+                    registry[impl] = _patched
+
+    previous_flag = getattr(cache, "_hf_sparse_attention", False)
+    cache._hf_sparse_attention = True
+    try:
+        yield
+    finally:
+        cache._hf_sparse_attention = previous_flag
+        if llama_mod is not None:
+            if "eager" in originals:
+                llama_mod.eager_attention_forward = originals["eager"]
+            registry = getattr(llama_mod, "ALL_ATTENTION_FUNCTIONS", None)
+            if registry is not None:
+                for key, fn in originals.items():
+                    if key.startswith("registry:"):
+                        registry[key.split(":", 1)[1]] = fn
+        for module in attached:
+            try:
+                delattr(module, "_uniqkache_cache")
+            except Exception:
+                pass
 
 
 def build_hf_model(spec: Any, *, dtype: torch.dtype, device: str) -> Any:

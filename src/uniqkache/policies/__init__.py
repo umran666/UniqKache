@@ -14,6 +14,7 @@ Name                    Signals         Status
 ``lru``                 recency         Stable
 ``attention_based``     attention       Stable — H2O reproduction
 ``token_importance``    multi-signal    Stable — engineering ablation target
+``fast_importance``     multi-signal    O(T) sort-free scoring + top-k selection
 ``adaptive``            attention,      **Research prototype, unvalidated**
                         recency
 ======================  ==============  ==========================================
@@ -31,6 +32,8 @@ from __future__ import annotations
 from uniqkache.policies.adaptive import AdaptivePolicy
 from uniqkache.policies.attention_based import AttentionBasedPolicy
 from uniqkache.policies.base import BaseCachePolicy, CachePolicy
+from uniqkache.policies.fast_importance import FastImportancePolicy
+from uniqkache.policies.foveated import FoveatedImportancePolicy
 from uniqkache.policies.full import FullCachePolicy
 from uniqkache.policies.lru import LRUPolicy
 from uniqkache.policies.registry import (
@@ -67,6 +70,8 @@ __all__ = [
     "AttentionBasedPolicy",
     "BaseCachePolicy",
     "CachePolicy",
+    "FastImportancePolicy",
+    "FoveatedImportancePolicy",
     "FullCachePolicy",
     "LRUPolicy",
     "SlidingWindowPolicy",

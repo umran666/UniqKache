@@ -1,0 +1,39 @@
+{
+  "arms": [
+    {
+      "name": "stream_quant_full",
+      "backend": "stream_quant",
+      "policy": "full_cache",
+      "capacity": null,
+      "quant_block_size": 32,
+      "quant_residual": 32
+    },
+    {
+      "name": "fast_token_importance_cap512",
+      "backend": "fast",
+      "policy": "token_importance",
+      "capacity": 512,
+      "evict_block": 16
+    },
+    {
+      "name": "foveated_fused_dense",
+      "backend": "foveated",
+      "policy": "full_cache",
+      "capacity": null,
+      "compression": "none",
+      "fused_attention": true,
+      "fused_dense": true,
+      "sieve_enabled": false
+    },
+    {
+      "name": "foveated_int8_dense",
+      "backend": "foveated",
+      "policy": "full_cache",
+      "capacity": null,
+      "compression": "int8",
+      "quant_block_size": 32,
+      "residual": 32,
+      "sieve_enabled": false
+    }
+  ]
+}

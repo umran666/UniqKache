@@ -117,6 +117,21 @@ class RunSpec:
     prefetch_policy: str | None = None
     controller: str | None = None
     adaptive_eviction: bool = False
+    cache_backend: str = "reference"
+    evict_block: int = 0
+    quant_block_size: int = 32
+    quant_residual: int = 32
+    foveated_pyramid_gamma: float = 0.4
+    foveated_merge_size: int = 8
+    foveated_block_size: int = 16
+    foveated_sieve_blocks: int = 4
+    foveated_importance_lambda: float = 1.0
+    foveated_recency_beta: float = 0.25
+    foveated_fused_attention: bool = True
+    foveated_sieve_enabled: bool = True
+    foveated_compression: str = "none"
+    foveated_residual: int = 32
+    foveated_quant_block_size: int = 32
     attention_sinks: int = 0
     attention_access_threshold: float = 1e-6
     precision: str = "float32"
@@ -179,6 +194,78 @@ class RunSpec:
             # rather than silently running without one and recording a trace
             # of nothing.
             raise ConfigError(f"unknown controller {self.controller!r}. Available: adaptive")
+        if self.cache_backend not in {"reference", "fast", "stream_quant", "foveated"}:
+            raise ConfigError(
+                f"unknown cache_backend {self.cache_backend!r}. "
+                "Available: reference, fast, stream_quant, foveated"
+            )
+        if self.evict_block < 0:
+            raise ConfigError(f"evict_block must be >= 0, got {self.evict_block}")
+        if self.cache_backend == "reference" and self.evict_block:
+            raise ConfigError(
+                "evict_block is only implemented by the 'fast', 'stream_quant' and "
+                "'foveated' cache backends; the reference KVCache evicts every step"
+            )
+        if not 0.0 <= self.foveated_pyramid_gamma < 1.0:
+            raise ConfigError(
+                f"foveated_pyramid_gamma must be in [0, 1), got {self.foveated_pyramid_gamma}"
+            )
+        if self.foveated_merge_size < 0 or self.foveated_merge_size == 1:
+            raise ConfigError(
+                "foveated_merge_size must be 0 (hard-eviction ablation) or >= 2, "
+                f"got {self.foveated_merge_size}"
+            )
+        if self.foveated_block_size < 1:
+            raise ConfigError(
+                f"foveated_block_size must be >= 1, got {self.foveated_block_size}"
+            )
+        if self.foveated_sieve_blocks < 1:
+            raise ConfigError(
+                f"foveated_sieve_blocks must be >= 1, got {self.foveated_sieve_blocks}"
+            )
+        if self.foveated_importance_lambda < 0:
+            raise ConfigError(
+                f"foveated_importance_lambda must be >= 0, got {self.foveated_importance_lambda}"
+            )
+        if self.foveated_recency_beta < 0:
+            raise ConfigError(
+                f"foveated_recency_beta must be >= 0, got {self.foveated_recency_beta}"
+            )
+        if self.foveated_compression not in {"none", "int8"}:
+            raise ConfigError(
+                f"foveated_compression must be 'none' or 'int8', got {self.foveated_compression!r}"
+            )
+        if self.foveated_residual < 1:
+            raise ConfigError(f"foveated_residual must be >= 1, got {self.foveated_residual}")
+        if self.foveated_quant_block_size < 2:
+            raise ConfigError(
+                f"foveated_quant_block_size must be >= 2, got {self.foveated_quant_block_size}"
+            )
+        if self.foveated_compression == "int8" and self.capacity is not None:
+            raise ConfigError(
+                "foveated_compression='int8' keeps every token (lossless occupancy); "
+                "leave capacity/keep_ratio unset instead of bounding it"
+            )
+        if self.cache_backend != "stream_quant" and (
+            self.quant_block_size != 32 or self.quant_residual != 32
+        ):
+            raise ConfigError(
+                "quant_block_size / quant_residual require cache_backend='stream_quant'"
+            )
+        if self.quant_block_size < 1 or self.quant_residual < 1:
+            raise ConfigError("quant_block_size and quant_residual must be >= 1")
+        if self.cache_backend != "reference" and (
+            self.controller is not None
+            or self.adaptive_eviction
+            or self.device_budget_mb is not None
+            or self.prefetch_policy is not None
+            or self.compressor is not None
+        ):
+            raise ConfigError(
+                f"cache_backend={self.cache_backend!r} does not support controller, "
+                "adaptive_eviction, device_budget_mb, prefetch_policy or compressor; "
+                "use cache_backend='reference' for those mechanisms"
+            )
         if self.adaptive_eviction and self.device_budget_mb is None:
             # The monitor measures observed device bytes against a device-wide
             # ceiling; without one there is nothing to compare the observation
@@ -251,6 +338,10 @@ class RunSpec:
             self.policy != "full_cache"
             and self.resolved_capacity is None
             and self.memory_budget_mb is None
+            and not (
+                self.cache_backend == "foveated"
+                and self.foveated_compression == "int8"
+            )
         ):
             raise ConfigError(
                 f"policy {self.policy!r} evicts, but no budget was given. Set "

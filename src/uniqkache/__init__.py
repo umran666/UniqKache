@@ -33,6 +33,9 @@ from __future__ import annotations
 
 __version__ = "0.0.1"
 
+from uniqkache.cache.fast_cache import FastKVCache
+from uniqkache.cache.foveated import FoveatedKVCache
+from uniqkache.cache.stream_quant import StreamingQuantKVCache
 from uniqkache.cache.kv_cache import KVCache
 from uniqkache.cache.types import CacheConfig, CacheStats, PolicyState
 from uniqkache.policies import (
@@ -40,6 +43,8 @@ from uniqkache.policies import (
     AttentionBasedPolicy,
     BaseCachePolicy,
     CachePolicy,
+    FastImportancePolicy,
+    FoveatedImportancePolicy,
     FullCachePolicy,
     LRUPolicy,
     SlidingWindowPolicy,
@@ -55,11 +60,16 @@ __all__ = [
     "CacheConfig",
     "CachePolicy",
     "CacheStats",
+    "FastImportancePolicy",
+    "FastKVCache",
+    "FoveatedImportancePolicy",
+    "FoveatedKVCache",
     "FullCachePolicy",
     "KVCache",
     "LRUPolicy",
     "PolicyState",
     "SlidingWindowPolicy",
+    "StreamingQuantKVCache",
     "TokenImportancePolicy",
     "__version__",
     "available_policies",

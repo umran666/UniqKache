@@ -182,14 +182,51 @@ def _make_cache(
     dtype: torch.dtype,
     device: str,
 ) -> KVCache:
-    """Construct a cache matching the spec, with the spec's policy."""
+    """Construct a cache matching the spec, with the spec's policy and backend."""
     config = built.cache_config_factory(capacity, spec.attention_sinks, dtype, device)
     config = replace(config, attention_access_threshold=spec.attention_access_threshold)
     if capacity is None and spec.policy == "full_cache":
         # An unbounded cache needs no decisions, so no policy is required.
-        return KVCache(config, policy=None)
-    policy = build_policy(spec.policy, **spec.policy_kwargs)
-    return KVCache(config, policy=policy)
+        policy = None
+    else:
+        policy = build_policy(spec.policy, **spec.policy_kwargs)
+
+    if spec.cache_backend == "reference":
+        return KVCache(config, policy=policy)
+    if spec.cache_backend == "fast":
+        from uniqkache.cache.fast_cache import FastKVCache
+
+        return FastKVCache(config, policy=policy, evict_block=spec.evict_block)
+    if spec.cache_backend == "stream_quant":
+        from uniqkache.cache.stream_quant import StreamingQuantKVCache
+
+        return StreamingQuantKVCache(
+            config,
+            policy=policy,
+            evict_block=spec.evict_block,
+            block_size=spec.quant_block_size,
+            residual=spec.quant_residual,
+        )
+    if spec.cache_backend == "foveated":
+        from uniqkache.cache.foveated import FoveatedKVCache
+
+        return FoveatedKVCache(
+            config,
+            policy=policy,
+            evict_block=spec.evict_block,
+            pyramid_gamma=spec.foveated_pyramid_gamma,
+            merge_size=spec.foveated_merge_size,
+            block_size=spec.foveated_block_size,
+            sieve_blocks=spec.foveated_sieve_blocks,
+            importance_lambda=spec.foveated_importance_lambda,
+            recency_beta=spec.foveated_recency_beta,
+            fused_attention=spec.foveated_fused_attention,
+            sieve_enabled=spec.foveated_sieve_enabled,
+            compression=spec.foveated_compression,
+            residual=spec.foveated_residual,
+            quant_block_size=spec.foveated_quant_block_size,
+        )
+    raise ConfigError(f"unknown cache_backend {spec.cache_backend!r}")
 
 
 def _build_pressure_monitor(spec: RunSpec, cache: KVCache) -> MemoryPressureMonitor | None:
@@ -426,6 +463,21 @@ def _warmup(
             attention_access_threshold=spec.attention_access_threshold,
             precision=spec.precision,
             device=spec.device,
+            cache_backend=spec.cache_backend,
+            evict_block=spec.evict_block,
+            quant_block_size=spec.quant_block_size,
+            quant_residual=spec.quant_residual,
+            foveated_pyramid_gamma=spec.foveated_pyramid_gamma,
+            foveated_merge_size=spec.foveated_merge_size,
+            foveated_block_size=spec.foveated_block_size,
+            foveated_sieve_blocks=spec.foveated_sieve_blocks,
+            foveated_importance_lambda=spec.foveated_importance_lambda,
+            foveated_recency_beta=spec.foveated_recency_beta,
+            foveated_fused_attention=spec.foveated_fused_attention,
+            foveated_sieve_enabled=spec.foveated_sieve_enabled,
+            foveated_compression=spec.foveated_compression,
+            foveated_residual=spec.foveated_residual,
+            foveated_quant_block_size=spec.foveated_quant_block_size,
             seed=spec.seed,
             max_new_tokens=spec.max_new_tokens,
             measure_quality=False,
@@ -994,11 +1046,21 @@ def run_spec(
 
 def _policy_config(cache: KVCache) -> dict[str, Any]:
     """Serialise the policy and cache configuration actually used."""
-    config: dict[str, Any] = {"cache_config": cache.config.to_dict()}
+    config: dict[str, Any] = {
+        "cache_config": cache.config.to_dict(),
+        "cache_backend": type(cache).__name__,
+    }
+    if hasattr(cache, "evict_block"):
+        config["evict_block"] = cache.evict_block
+    if hasattr(cache, "quantization_stats"):
+        config["quantization"] = cache.quantization_stats()
+    if hasattr(cache, "foveated_stats"):
+        config["foveated"] = cache.foveated_stats()
     if cache.policy is not None:
         config["policy"] = cache.policy.state_dict()
-    if cache.compressor is not None:
-        config["compressor"] = cache.compressor.state_dict()
+    compressor = getattr(cache, "compressor", None)
+    if compressor is not None:
+        config["compressor"] = compressor.state_dict()
     return config
 
 

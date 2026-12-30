@@ -358,6 +358,75 @@ To support models with RoPE and attention masks under eviction:
 
 ---
 
+## Fast and streaming-quantised cache backends
+
+`FastKVCache` (`src/uniqkache/cache/fast_cache.py`) and `StreamingQuantKVCache`
+(`src/uniqkache/cache/stream_quant.py`) are alternative implementations of the `KVCache`
+facade selected by `--cache-backend fast|stream_quant` (see `bench/config.py`). They keep
+policy/storage separation, absolute positions, derived sinks, occupancy-vs-representation
+reporting, provenance and quality-path parity intact:
+
+- `FastLayerMetadata` / `FastLayerStorage` preallocate capacity-sized buffers and write
+  slices in place; `PolicyState` sees only `[:num_tokens]` views.
+- `evict_block=B` allows occupancy to reach `capacity`, then trims to
+  `max(capacity - B, attention_sinks + 1, 1)` once per `B` arrivals. `B=0` is bit-for-bit
+  identical to the reference `KVCache`; `B>0` changes *when* tokens are scored, not the
+  capacity ceiling.
+- `FastImportancePolicy` (`src/uniqkache/policies/fast_importance.py`) is a pure function
+  of `PolicyState`, using O(T) mean-normalised `log1p` attention and `torch.topk` with
+  exact deterministic cutoff tie-breaking.
+- `StreamingQuantLayer` keeps a float32 **ring-buffer** hot residual window
+  (`_hot_start`, `_hot_len`), a partial-block accumulator, and **packed contiguous** KIVI-style
+  int8 cold buffers (`_cold_k_q`, `_cold_v_q`, `_cold_k_scale`, `_cold_v_scale`:
+  per-channel key scales, per-token value scales). `_materialize()` dequantises the whole cold
+  prefix in two vectorised operations instead of O(num_blocks) launches; `_flush_hot_rows`
+  moves old hot rows into the cold accumulator without scratch; `_cached_pair` avoids double
+  dequantisation when `get()` reads `.keys` and `.values`. `payload_bytes()` reports live
+  int8 plus scale bytes; `bytes_total` remains allocated K/V bytes.
+- `FastLayerMetadata.append` records explicit positions without a GPU→CPU sync; `_next_position`
+  is computed lazily only if a caller later omits `positions`.
+
+Scope limit: these backends implement the core generation/quality surface, not
+`compress`, `offload`, `prefetch`, `save`/`load`, or controller-specific `is_offloaded`;
+the runner rejects those combinations explicitly.
+
+## FoveatedKV and vectorised streaming int8
+
+`src/uniqkache/cache/foveated.py` provides `FoveatedKVCache` (subclass of `FastKVCache`) in three
+modes; the **main quality-validated modes are lossless occupancy** (every token retained):
+
+- **`compression="none", fused_dense=True` (lossless fused SDPA)**: all tokens stay in the
+  model dtype. `attention()` runs GQA-native `F.scaled_dot_product_attention(..., enable_gqa=True)`
+  directly over resident K/V with `tq == 1` and `tq > 1` alike (when `fused_dense=True`), avoiding
+  `_repeat_kv` head expansion and unfused matmul+softmax. Default `fused_dense=False` keeps the
+  reference-order dense path so `evict_block=0`, `sieve_enabled=False`, `fused_dense=False` is
+  bit-for-bit identical to `KVCache`.
+- **`compression="int8"` (lossless occupancy, compressed representation)**: requires
+  `capacity=None` (raises `CacheStateError` otherwise — eviction and compression are orthogonal
+  and never conflated). Cold tokens live in packed contiguous int8 buffers with **per-block**
+  per-channel key scales and per-token value scales; the newest `residual` tokens stay in model
+  dtype. `FoveatedQuantLayer.materialize_dtype()` caches the dequantised `(K, V)` pair for a given
+  layer state (`_cached_dtype_pair` invalidated on append) and uses exact per-block scales.
+  Per-block key scales are essential: a single global scale per channel destroys needle
+  retrieval.
+- **Vectorised block quantisation** (`StreamingQuantLayer._append_blocks_batch` + rewritten
+  `_flush_to_cold`): appending multiple tokens quantises all complete `block_size` blocks in one
+  batched tensor op, then stores only the trailing partial block in `_pending_*`. Cold int8 bytes
+  and scales are bit-identical to sequential single-token appends (covered by unit tests).
+
+**HF integration — `install_cache_attention(model, cache)`** (`src/uniqkache/models/hf_backend.py`):
+context manager that sets `cache._hf_sparse_attention = True` and patches transformers 5.x
+Llama `eager_attention_forward` (and `ALL_ATTENTION_FUNCTIONS["eager"|"sdpa"]`) for the duration
+of a forward pass. `UniqKacheLayer.update()` still appends K/V to the cache, but when
+`_hf_sparse_attention` is set and `cache.attention` exists it returns the new `(key_states,
+value_states)` as placeholders instead of calling `cache.get()` (which would materialise all
+resident tokens every decode step). The patched attention function then calls
+`cache.attention(layer_idx, query, attn_mask=..., scale=...)` and transposes its `[B, Hq, Tq, D]`
+output to `[B, Tq, Hq*D]`. The flag, registry entries, and module globals are restored on exit.
+
+Scope limit: like `FastKVCache` and `StreamingQuantKVCache`, FoveatedKV implements the core
+generation/quality surface rather than offload/prefetch/controller persistence.
+
 ## Testing strategy
 
 | Layer | What it protects |

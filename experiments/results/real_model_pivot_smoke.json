@@ -1,0 +1,3146 @@
+{
+  "experiment": "real-model-kv-cache-quick",
+  "timestamp": "2026-12-29T13:56:25",
+  "mode": "quick",
+  "capacity_sweep": false,
+  "arm_config": "experiments/configs/foveated_sparse_int8_arms.json",
+  "foveated_status": {
+    "available": true,
+    "import_error": null,
+    "requested": true,
+    "arms": [
+      "foveated_sparse_int8",
+      "foveated_sparse_int8_dense",
+      "foveated_sparse_int8_k2",
+      "foveated_sparse_int8_k8"
+    ]
+  },
+  "command": "experiments/scripts/bench_real_model.py --quick --reps 5 --ctx 256 --new-tokens 3 --ppl-tokens 128 --needle-ctx 640 --needle-trials-per-depth 1 --arm-config experiments/configs/foveated_sparse_int8_arms.json --name real_model_pivot_smoke",
+  "objective": "quality-constrained performance on a pretrained LM: perplexity <= full_cache * 1.01, minimise median TPOT and live payload bytes",
+  "provenance": {
+    "model_id": "HuggingFaceTB/SmolLM2-135M-Instruct",
+    "requested_model_id": "HuggingFaceTB/SmolLM2-135M-Instruct",
+    "model_revision": "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+    "model_config": {
+      "model_type": "llama",
+      "num_layers": 30,
+      "num_heads": 9,
+      "num_kv_heads": 3,
+      "head_dim": 64,
+      "hidden_size": 576,
+      "vocab_size": 49152,
+      "attention_implementation": "eager"
+    },
+    "num_parameters": 134515008,
+    "dtype": "torch.float16",
+    "weights_are_random": false,
+    "seed": 0,
+    "hardware": {
+      "device_type": "cuda",
+      "device_name": "NVIDIA GeForce RTX 3050 Laptop GPU",
+      "total_memory_bytes": 4294443008,
+      "compute_capability": "8.6",
+      "torch_version": "2.14.1+cu126",
+      "cuda_version": "12.6",
+      "python_version": "Windows-10-10.0.26300-SP0"
+    },
+    "corpus": {
+      "source": "Salesforce/wikitext/wikitext-2-raw-v1/test",
+      "text_sha256": "696cca6b65a171b0a358a4be6732cdfdf2dd6164a32e20fd70e3c13fc4dfae83",
+      "num_chars": 1294336,
+      "num_tokens": 304986,
+      "sample_text": "\n\n = Robert Boulter = \n\n\n\n\n Robert Boulter is an English film , television and theatre actor . He had a guest @-@ starring role on the television series The Bill in 2000 . This was followed by a starring role in the play Herons written by S"
+    },
+    "workload": {
+      "ppl_offset_tokens": 1000,
+      "ppl_tokens": 128,
+      "ppl_chunk_size": 32,
+      "latency_offset_tokens": 20000,
+      "latency_ctx_tokens": 256,
+      "new_tokens": 3,
+      "prefill_chunk": 256,
+      "needle_offset_tokens": 60000,
+      "needle_ctx_tokens": 640,
+      "needle_sentence_template": "The access code for Vault 7 is {code}. Remember this code carefully.",
+      "needle_code_pool": [
+        "4-8-2-9",
+        "7-1-5-3",
+        "2-6-9-4",
+        "8-3-0-7",
+        "5-9-1-6",
+        "3-4-7-2",
+        "9-2-6-8",
+        "1-7-4-0",
+        "6-0-3-5",
+        "2-8-5-1",
+        "7-4-9-6",
+        "0-5-2-8",
+        "4-1-8-3",
+        "8-6-0-2",
+        "3-9-5-7",
+        "1-3-6-9",
+        "6-8-1-4",
+        "9-7-2-0",
+        "5-2-4-8",
+        "0-6-9-3",
+        "4-5-0-7",
+        "8-0-6-1",
+        "2-9-3-5",
+        "7-6-8-4",
+        "1-4-2-9",
+        "3-0-7-6",
+        "6-2-1-8",
+        "9-4-5-2",
+        "5-8-3-0",
+        "0-1-7-4"
+      ],
+      "needle_trial_stride": 97,
+      "needle_question": "What is the access code for Vault 7? Reply with only the code.",
+      "needle_depths": [
+        0.1,
+        0.5,
+        0.9
+      ],
+      "needle_trials_per_depth": 1,
+      "needle_total_trials_per_arm": 3,
+      "needle_max_new_tokens": 18,
+      "repetitions": 5,
+      "ordering": "alternating forward / reverse",
+      "attention_sinks": 4,
+      "capacity": 256,
+      "sweep_capacities": null
+    }
+  },
+  "quality_gates": {
+    "perplexity_tolerance": 0.01,
+    "needle_accuracy_threshold": 0.95,
+    "full_cache_perplexity": 56.53956985473633,
+    "full_cache_ppl_threshold": 57.10496555328369,
+    "full_cache_needle_accuracy": 1.0,
+    "needle_test_is_diagnostic": true,
+    "passing_points": [
+      {
+        "name": "full_cache",
+        "capacity": null,
+        "tpot_median_ms": 48.91913333752503,
+        "live_payload_bytes": 5967360,
+        "perplexity": 56.53956985473633,
+        "needle_accuracy": 1.0
+      },
+      {
+        "name": "stream_quant_full",
+        "capacity": null,
+        "tpot_median_ms": 66.66700002582122,
+        "live_payload_bytes": 3628800,
+        "perplexity": 56.53956985473633,
+        "needle_accuracy": 1.0
+      },
+      {
+        "name": "foveated_sparse_int8_dense",
+        "capacity": null,
+        "tpot_median_ms": 61.77596666384488,
+        "live_payload_bytes": 3628800,
+        "perplexity": 56.56742477416992,
+        "needle_accuracy": 1.0
+      }
+    ],
+    "needle_caveat": "independent codes and real-prose slices per trial; exact generated strings are in quality_details"
+  },
+  "compatibility_notes": [
+    "src/uniqkache/models/hf_backend.py on transformers 5.10.4 returns no attention weights (sdpa ignores output_attentions and LlamaModel no longer collects all_attentions), so attention_based / token_importance / fast_importance / lru silently receive zero attention signal there.",
+    "UniqKacheLayer.__init__ calls super().__init__() which executes self.keys = None; on the reference LayerStorage this writes store._keys = None and wipes its live K/V buffer while metadata.num_tokens stays unchanged (NaN logits). FastKVCache / StreamingQuantKVCache have a plain _keys attribute and are unaffected. This harness uses _SafeUniqKacheLayer / _SafeUniqKacheHFCache (harness-local subclasses) that skip that setter, without modifying src/.",
+    "RealHFModel uses attn_implementation='eager' and transient forward hooks to feed cache.note_attention immediately after each layer's cache update, so attention-based policies receive real probabilities without holding all 30 layers' attention tensors at once.",
+    "Every forward defers cache enforcement so HF's causal mask size matches the exact key count appended during that pass; this avoids a mask/KV mismatch when evict_block > 0.",
+    "Prefill is chunked to keep 2K-4K contexts within 4 GB VRAM; all arms use the same chunk size and the same pretrained model instance.",
+    "FoveatedKVCache is available and included in this run."
+  ],
+  "results": [
+    {
+      "name": "full_cache",
+      "backend": "reference",
+      "policy": "full_cache",
+      "capacity": null,
+      "evict_block": 0,
+      "quant_block_size": null,
+      "quant_residual": null,
+      "foveated_config": null,
+      "tpot_median_ms": 48.91913333752503,
+      "tpot_cv": 0.056936191192425094,
+      "tpot_raw_samples_ms": [
+        54.180900003605835,
+        48.9035000015671,
+        45.58303333275641,
+        48.91913333752503,
+        51.045700015189745
+      ],
+      "prefill_median_ms": 46.35229997802526,
+      "live_payload_bytes": 5967360,
+      "cache_bytes_total": 11796480,
+      "cache_compression_ratio": 1.0,
+      "cache_final_tokens": 7770,
+      "evictions": 0,
+      "foveated_stats": null,
+      "perplexity": 56.53956985473633,
+      "perplexity_delta_pct": 0.0,
+      "needle_accuracy": 1.0,
+      "needle_accuracy_per_depth": {
+        "0.1": 1.0,
+        "0.5": 1.0,
+        "0.9": 1.0
+      },
+      "passes_quality_gate": true,
+      "passes_needle_gate": true,
+      "passes_full_quality_gate": true,
+      "speedup_vs_full_cache": 1.0,
+      "payload_reduction_vs_full_cache_pct": 0.0
+    },
+    {
+      "name": "stream_quant_full",
+      "backend": "stream_quant",
+      "policy": "full_cache",
+      "capacity": null,
+      "evict_block": 16,
+      "quant_block_size": 32,
+      "quant_residual": 32,
+      "foveated_config": null,
+      "tpot_median_ms": 66.66700002582122,
+      "tpot_cv": 0.022709357403044757,
+      "tpot_raw_samples_ms": [
+        69.5847333020841,
+        66.66700002582122,
+        66.47360000836973,
+        64.88643332462136,
+        66.70919999790688
+      ],
+      "prefill_median_ms": 162.6035000081174,
+      "live_payload_bytes": 3628800,
+      "cache_bytes_total": 3628800,
+      "cache_compression_ratio": 1.6444444444444444,
+      "cache_final_tokens": 7770,
+      "evictions": 0,
+      "foveated_stats": null,
+      "perplexity": 56.53956985473633,
+      "perplexity_delta_pct": 0.0,
+      "needle_accuracy": 1.0,
+      "needle_accuracy_per_depth": {
+        "0.1": 1.0,
+        "0.5": 1.0,
+        "0.9": 1.0
+      },
+      "passes_quality_gate": true,
+      "passes_needle_gate": true,
+      "passes_full_quality_gate": true,
+      "speedup_vs_full_cache": 0.7337833308620134,
+      "payload_reduction_vs_full_cache_pct": 39.189189189189186
+    },
+    {
+      "name": "foveated_sparse_int8",
+      "backend": "foveated",
+      "policy": "full_cache",
+      "capacity": null,
+      "evict_block": 16,
+      "quant_block_size": null,
+      "quant_residual": null,
+      "foveated_config": {
+        "compression": "int8",
+        "residual": 32,
+        "sieve_enabled": true,
+        "sieve_blocks": 4,
+        "sieve_min_tokens": 256
+      },
+      "tpot_median_ms": 70.95346667726214,
+      "tpot_cv": 0.13752289891590305,
+      "tpot_raw_samples_ms": [
+        95.78133335647483,
+        68.13776665755238,
+        68.30246668929856,
+        70.95346667726214,
+        80.79333331746359
+      ],
+      "prefill_median_ms": 175.28989998390898,
+      "live_payload_bytes": 3628800,
+      "cache_bytes_total": 3628800,
+      "cache_compression_ratio": 1.6444444444444444,
+      "cache_final_tokens": 7770,
+      "evictions": 0,
+      "foveated_stats": {
+        "compression": "int8",
+        "residual": 32,
+        "quant_block_size": 32,
+        "budgets": null,
+        "sieve_enabled": true,
+        "sieve_min_tokens": 256,
+        "sieve_blocks": 4,
+        "fused_attention": true,
+        "sieve_calls": 84,
+        "sieve_slots_selected": 18984,
+        "pages": [
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7
+        ],
+        "quantization": [
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          }
+        ]
+      },
+      "perplexity": 56.56742477416992,
+      "perplexity_delta_pct": 0.0492662386805554,
+      "needle_accuracy": 0.3333333333333333,
+      "needle_accuracy_per_depth": {
+        "0.1": 0.0,
+        "0.5": 0.0,
+        "0.9": 1.0
+      },
+      "passes_quality_gate": true,
+      "passes_needle_gate": false,
+      "passes_full_quality_gate": false,
+      "speedup_vs_full_cache": 0.6894537452276696,
+      "payload_reduction_vs_full_cache_pct": 39.189189189189186
+    },
+    {
+      "name": "foveated_sparse_int8_dense",
+      "backend": "foveated",
+      "policy": "full_cache",
+      "capacity": null,
+      "evict_block": 16,
+      "quant_block_size": null,
+      "quant_residual": null,
+      "foveated_config": {
+        "compression": "int8",
+        "residual": 32,
+        "sieve_enabled": false,
+        "sieve_blocks": 4,
+        "sieve_min_tokens": 256
+      },
+      "tpot_median_ms": 61.77596666384488,
+      "tpot_cv": 0.06748011389284496,
+      "tpot_raw_samples_ms": [
+        61.69743335340172,
+        61.82683331038182,
+        52.528566700251154,
+        61.77596666384488,
+        64.34876669663936
+      ],
+      "prefill_median_ms": 175.12909998185933,
+      "live_payload_bytes": 3628800,
+      "cache_bytes_total": 3628800,
+      "cache_compression_ratio": 1.6444444444444444,
+      "cache_final_tokens": 7770,
+      "evictions": 0,
+      "foveated_stats": {
+        "compression": "int8",
+        "residual": 32,
+        "quant_block_size": 32,
+        "budgets": null,
+        "sieve_enabled": false,
+        "sieve_min_tokens": 256,
+        "sieve_blocks": 4,
+        "fused_attention": true,
+        "sieve_calls": 0,
+        "sieve_slots_selected": 0,
+        "pages": [
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7
+        ],
+        "quantization": [
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          }
+        ]
+      },
+      "perplexity": 56.56742477416992,
+      "perplexity_delta_pct": 0.0492662386805554,
+      "needle_accuracy": 1.0,
+      "needle_accuracy_per_depth": {
+        "0.1": 1.0,
+        "0.5": 1.0,
+        "0.9": 1.0
+      },
+      "passes_quality_gate": true,
+      "passes_needle_gate": true,
+      "passes_full_quality_gate": true,
+      "speedup_vs_full_cache": 0.7918796901021306,
+      "payload_reduction_vs_full_cache_pct": 39.189189189189186
+    },
+    {
+      "name": "foveated_sparse_int8_k2",
+      "backend": "foveated",
+      "policy": "full_cache",
+      "capacity": null,
+      "evict_block": 16,
+      "quant_block_size": null,
+      "quant_residual": null,
+      "foveated_config": {
+        "compression": "int8",
+        "residual": 32,
+        "sieve_enabled": true,
+        "sieve_blocks": 2,
+        "sieve_min_tokens": 256
+      },
+      "tpot_median_ms": 72.48589999896164,
+      "tpot_cv": 0.05712796681500683,
+      "tpot_raw_samples_ms": [
+        69.86123333141829,
+        69.18536666004609,
+        72.48589999896164,
+        77.70713333350916,
+        79.7207333186331
+      ],
+      "prefill_median_ms": 171.54890001984313,
+      "live_payload_bytes": 3628800,
+      "cache_bytes_total": 3628800,
+      "cache_compression_ratio": 1.6444444444444444,
+      "cache_final_tokens": 7770,
+      "evictions": 0,
+      "foveated_stats": {
+        "compression": "int8",
+        "residual": 32,
+        "quant_block_size": 32,
+        "budgets": null,
+        "sieve_enabled": true,
+        "sieve_min_tokens": 256,
+        "sieve_blocks": 2,
+        "fused_attention": true,
+        "sieve_calls": 84,
+        "sieve_slots_selected": 13608,
+        "pages": [
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7
+        ],
+        "quantization": [
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          }
+        ]
+      },
+      "perplexity": 56.56742477416992,
+      "perplexity_delta_pct": 0.0492662386805554,
+      "needle_accuracy": 0.0,
+      "needle_accuracy_per_depth": {
+        "0.1": 0.0,
+        "0.5": 0.0,
+        "0.9": 0.0
+      },
+      "passes_quality_gate": true,
+      "passes_needle_gate": false,
+      "passes_full_quality_gate": false,
+      "speedup_vs_full_cache": 0.6748779188535398,
+      "payload_reduction_vs_full_cache_pct": 39.189189189189186
+    },
+    {
+      "name": "foveated_sparse_int8_k8",
+      "backend": "foveated",
+      "policy": "full_cache",
+      "capacity": null,
+      "evict_block": 16,
+      "quant_block_size": null,
+      "quant_residual": null,
+      "foveated_config": {
+        "compression": "int8",
+        "residual": 32,
+        "sieve_enabled": true,
+        "sieve_blocks": 8,
+        "sieve_min_tokens": 256
+      },
+      "tpot_median_ms": 74.954166659154,
+      "tpot_cv": 0.05776584069203417,
+      "tpot_raw_samples_ms": [
+        76.31146665274476,
+        69.24313333972047,
+        72.4593999912031,
+        74.954166659154,
+        82.25633332040161
+      ],
+      "prefill_median_ms": 171.774499991443,
+      "live_payload_bytes": 3628800,
+      "cache_bytes_total": 3628800,
+      "cache_compression_ratio": 1.6444444444444444,
+      "cache_final_tokens": 7770,
+      "evictions": 0,
+      "foveated_stats": {
+        "compression": "int8",
+        "residual": 32,
+        "quant_block_size": 32,
+        "budgets": null,
+        "sieve_enabled": true,
+        "sieve_min_tokens": 256,
+        "sieve_blocks": 8,
+        "fused_attention": true,
+        "sieve_calls": 84,
+        "sieve_slots_selected": 21672,
+        "pages": [
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7
+        ],
+        "quantization": [
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          },
+          {
+            "cold_tokens": 224,
+            "pending_tokens": 3,
+            "hot_tokens": 32,
+            "num_blocks": 7,
+            "block_size": 32,
+            "residual": 32
+          }
+        ]
+      },
+      "perplexity": 56.56742477416992,
+      "perplexity_delta_pct": 0.0492662386805554,
+      "needle_accuracy": 0.3333333333333333,
+      "needle_accuracy_per_depth": {
+        "0.1": 0.0,
+        "0.5": 0.0,
+        "0.9": 1.0
+      },
+      "passes_quality_gate": true,
+      "passes_needle_gate": false,
+      "passes_full_quality_gate": false,
+      "speedup_vs_full_cache": 0.6526539553161804,
+      "payload_reduction_vs_full_cache_pct": 39.189189189189186
+    }
+  ],
+  "quality_details": {
+    "full_cache": {
+      "perplexity": {
+        "perplexity": 56.53956985473633,
+        "num_tokens": 127,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 4.03494094488189,
+        "cache_payload_bytes": 2949120,
+        "cache_final_tokens": 3840,
+        "evictions": 0,
+        "foveated_stats": null
+      },
+      "needle": {
+        "cases": [
+          {
+            "trial": 0,
+            "depth": 0.1,
+            "haystack_offset": 60000,
+            "context_tokens": 640,
+            "needle_code": "4-8-2-9",
+            "generated_text": " access code for Vault 7 is 4-8-2-9.",
+            "hit": true,
+            "needle_insert_at": 56,
+            "live_payload_bytes": 15160320,
+            "evictions": 0
+          },
+          {
+            "trial": 1,
+            "depth": 0.5,
+            "haystack_offset": 60097,
+            "context_tokens": 640,
+            "needle_code": "7-1-5-3",
+            "generated_text": " access code for Vault 7 is 7-1-5-3.",
+            "hit": true,
+            "needle_insert_at": 284,
+            "live_payload_bytes": 15160320,
+            "evictions": 0
+          },
+          {
+            "trial": 2,
+            "depth": 0.9,
+            "haystack_offset": 60194,
+            "context_tokens": 640,
+            "needle_code": "2-6-9-4",
+            "generated_text": " access code for Vault 7 is 2-6-9-4.",
+            "hit": true,
+            "needle_insert_at": 512,
+            "live_payload_bytes": 15160320,
+            "evictions": 0
+          }
+        ],
+        "accuracy": 1.0,
+        "per_depth_accuracy": {
+          "0.1": 1.0,
+          "0.5": 1.0,
+          "0.9": 1.0
+        },
+        "num_cases": 3,
+        "trials_per_depth": 1,
+        "depths": [
+          0.1,
+          0.5,
+          0.9
+        ]
+      }
+    },
+    "stream_quant_full": {
+      "perplexity": {
+        "perplexity": 56.53956985473633,
+        "num_tokens": 127,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 4.03494094488189,
+        "cache_payload_bytes": 1946880,
+        "cache_final_tokens": 3840,
+        "evictions": 0,
+        "foveated_stats": null
+      },
+      "needle": {
+        "cases": [
+          {
+            "trial": 0,
+            "depth": 0.1,
+            "haystack_offset": 60000,
+            "context_tokens": 640,
+            "needle_code": "4-8-2-9",
+            "generated_text": " access code for Vault 7 is 4-8-2-9.",
+            "hit": true,
+            "needle_insert_at": 56,
+            "live_payload_bytes": 8812800,
+            "evictions": 0
+          },
+          {
+            "trial": 1,
+            "depth": 0.5,
+            "haystack_offset": 60097,
+            "context_tokens": 640,
+            "needle_code": "7-1-5-3",
+            "generated_text": " access code for Vault 7 is 7-1-5-3.",
+            "hit": true,
+            "needle_insert_at": 284,
+            "live_payload_bytes": 8812800,
+            "evictions": 0
+          },
+          {
+            "trial": 2,
+            "depth": 0.9,
+            "haystack_offset": 60194,
+            "context_tokens": 640,
+            "needle_code": "2-6-9-4",
+            "generated_text": " access code for Vault 7 is 2-6-9-4.",
+            "hit": true,
+            "needle_insert_at": 512,
+            "live_payload_bytes": 8812800,
+            "evictions": 0
+          }
+        ],
+        "accuracy": 1.0,
+        "per_depth_accuracy": {
+          "0.1": 1.0,
+          "0.5": 1.0,
+          "0.9": 1.0
+        },
+        "num_cases": 3,
+        "trials_per_depth": 1,
+        "depths": [
+          0.1,
+          0.5,
+          0.9
+        ]
+      }
+    },
+    "foveated_sparse_int8": {
+      "perplexity": {
+        "perplexity": 56.56742477416992,
+        "num_tokens": 127,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 4.035433070866142,
+        "cache_payload_bytes": 1946880,
+        "cache_final_tokens": 3840,
+        "evictions": 0,
+        "foveated_stats": {
+          "compression": "int8",
+          "residual": 32,
+          "quant_block_size": 32,
+          "budgets": null,
+          "sieve_enabled": true,
+          "sieve_min_tokens": 256,
+          "sieve_blocks": 4,
+          "fused_attention": true,
+          "sieve_calls": 0,
+          "sieve_slots_selected": 0,
+          "pages": [
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3
+          ],
+          "quantization": [
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            }
+          ]
+        }
+      },
+      "needle": {
+        "cases": [
+          {
+            "trial": 0,
+            "depth": 0.1,
+            "haystack_offset": 60000,
+            "context_tokens": 640,
+            "needle_code": "4-8-2-9",
+            "generated_text": " access code for Vault 7 is: 12345678",
+            "hit": false,
+            "needle_insert_at": 56,
+            "live_payload_bytes": 8812800,
+            "evictions": 0
+          },
+          {
+            "trial": 1,
+            "depth": 0.5,
+            "haystack_offset": 60097,
+            "context_tokens": 640,
+            "needle_code": "7-1-5-3",
+            "generated_text": " access code for Vault 7 is 7-1-2-3-4",
+            "hit": false,
+            "needle_insert_at": 284,
+            "live_payload_bytes": 8812800,
+            "evictions": 0
+          },
+          {
+            "trial": 2,
+            "depth": 0.9,
+            "haystack_offset": 60194,
+            "context_tokens": 640,
+            "needle_code": "2-6-9-4",
+            "generated_text": " access code for Vault 7 is 2-6-9-4-1",
+            "hit": true,
+            "needle_insert_at": 512,
+            "live_payload_bytes": 8812800,
+            "evictions": 0
+          }
+        ],
+        "accuracy": 0.3333333333333333,
+        "per_depth_accuracy": {
+          "0.1": 0.0,
+          "0.5": 0.0,
+          "0.9": 1.0
+        },
+        "num_cases": 3,
+        "trials_per_depth": 1,
+        "depths": [
+          0.1,
+          0.5,
+          0.9
+        ]
+      }
+    },
+    "foveated_sparse_int8_dense": {
+      "perplexity": {
+        "perplexity": 56.56742477416992,
+        "num_tokens": 127,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 4.035433070866142,
+        "cache_payload_bytes": 1946880,
+        "cache_final_tokens": 3840,
+        "evictions": 0,
+        "foveated_stats": {
+          "compression": "int8",
+          "residual": 32,
+          "quant_block_size": 32,
+          "budgets": null,
+          "sieve_enabled": false,
+          "sieve_min_tokens": 256,
+          "sieve_blocks": 4,
+          "fused_attention": true,
+          "sieve_calls": 0,
+          "sieve_slots_selected": 0,
+          "pages": [
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3
+          ],
+          "quantization": [
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            }
+          ]
+        }
+      },
+      "needle": {
+        "cases": [
+          {
+            "trial": 0,
+            "depth": 0.1,
+            "haystack_offset": 60000,
+            "context_tokens": 640,
+            "needle_code": "4-8-2-9",
+            "generated_text": " access code for Vault 7 is 4-8-2-9.",
+            "hit": true,
+            "needle_insert_at": 56,
+            "live_payload_bytes": 8812800,
+            "evictions": 0
+          },
+          {
+            "trial": 1,
+            "depth": 0.5,
+            "haystack_offset": 60097,
+            "context_tokens": 640,
+            "needle_code": "7-1-5-3",
+            "generated_text": " access code for Vault 7 is 7-1-5-3.",
+            "hit": true,
+            "needle_insert_at": 284,
+            "live_payload_bytes": 8812800,
+            "evictions": 0
+          },
+          {
+            "trial": 2,
+            "depth": 0.9,
+            "haystack_offset": 60194,
+            "context_tokens": 640,
+            "needle_code": "2-6-9-4",
+            "generated_text": " access code for Vault 7 is 2-6-9-4.",
+            "hit": true,
+            "needle_insert_at": 512,
+            "live_payload_bytes": 8812800,
+            "evictions": 0
+          }
+        ],
+        "accuracy": 1.0,
+        "per_depth_accuracy": {
+          "0.1": 1.0,
+          "0.5": 1.0,
+          "0.9": 1.0
+        },
+        "num_cases": 3,
+        "trials_per_depth": 1,
+        "depths": [
+          0.1,
+          0.5,
+          0.9
+        ]
+      }
+    },
+    "foveated_sparse_int8_k2": {
+      "perplexity": {
+        "perplexity": 56.56742477416992,
+        "num_tokens": 127,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 4.035433070866142,
+        "cache_payload_bytes": 1946880,
+        "cache_final_tokens": 3840,
+        "evictions": 0,
+        "foveated_stats": {
+          "compression": "int8",
+          "residual": 32,
+          "quant_block_size": 32,
+          "budgets": null,
+          "sieve_enabled": true,
+          "sieve_min_tokens": 256,
+          "sieve_blocks": 2,
+          "fused_attention": true,
+          "sieve_calls": 0,
+          "sieve_slots_selected": 0,
+          "pages": [
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3
+          ],
+          "quantization": [
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            }
+          ]
+        }
+      },
+      "needle": {
+        "cases": [
+          {
+            "trial": 0,
+            "depth": 0.1,
+            "haystack_offset": 60000,
+            "context_tokens": 640,
+            "needle_code": "4-8-2-9",
+            "generated_text": " access code for Vault 7 is: 12345678",
+            "hit": false,
+            "needle_insert_at": 56,
+            "live_payload_bytes": 8812800,
+            "evictions": 0
+          },
+          {
+            "trial": 1,
+            "depth": 0.5,
+            "haystack_offset": 60097,
+            "context_tokens": 640,
+            "needle_code": "7-1-5-3",
+            "generated_text": " access code for Vault 7 is: 7-12-13-",
+            "hit": false,
+            "needle_insert_at": 284,
+            "live_payload_bytes": 8812800,
+            "evictions": 0
+          },
+          {
+            "trial": 2,
+            "depth": 0.9,
+            "haystack_offset": 60194,
+            "context_tokens": 640,
+            "needle_code": "2-6-9-4",
+            "generated_text": " access code for Vault 7 is 1-2-3-4-5",
+            "hit": false,
+            "needle_insert_at": 512,
+            "live_payload_bytes": 8812800,
+            "evictions": 0
+          }
+        ],
+        "accuracy": 0.0,
+        "per_depth_accuracy": {
+          "0.1": 0.0,
+          "0.5": 0.0,
+          "0.9": 0.0
+        },
+        "num_cases": 3,
+        "trials_per_depth": 1,
+        "depths": [
+          0.1,
+          0.5,
+          0.9
+        ]
+      }
+    },
+    "foveated_sparse_int8_k8": {
+      "perplexity": {
+        "perplexity": 56.56742477416992,
+        "num_tokens": 127,
+        "is_interpretable": true,
+        "caveat": "",
+        "chunk_size": 32,
+        "mean_cross_entropy": 4.035433070866142,
+        "cache_payload_bytes": 1946880,
+        "cache_final_tokens": 3840,
+        "evictions": 0,
+        "foveated_stats": {
+          "compression": "int8",
+          "residual": 32,
+          "quant_block_size": 32,
+          "budgets": null,
+          "sieve_enabled": true,
+          "sieve_min_tokens": 256,
+          "sieve_blocks": 8,
+          "fused_attention": true,
+          "sieve_calls": 0,
+          "sieve_slots_selected": 0,
+          "pages": [
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3
+          ],
+          "quantization": [
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            },
+            {
+              "cold_tokens": 96,
+              "pending_tokens": 0,
+              "hot_tokens": 32,
+              "num_blocks": 3,
+              "block_size": 32,
+              "residual": 32
+            }
+          ]
+        }
+      },
+      "needle": {
+        "cases": [
+          {
+            "trial": 0,
+            "depth": 0.1,
+            "haystack_offset": 60000,
+            "context_tokens": 640,
+            "needle_code": "4-8-2-9",
+            "generated_text": " access code for Vault 7 is 123456789",
+            "hit": false,
+            "needle_insert_at": 56,
+            "live_payload_bytes": 8812800,
+            "evictions": 0
+          },
+          {
+            "trial": 1,
+            "depth": 0.5,
+            "haystack_offset": 60097,
+            "context_tokens": 640,
+            "needle_code": "7-1-5-3",
+            "generated_text": " access code for Vault 7 is 7-1-1-2-3",
+            "hit": false,
+            "needle_insert_at": 284,
+            "live_payload_bytes": 8812800,
+            "evictions": 0
+          },
+          {
+            "trial": 2,
+            "depth": 0.9,
+            "haystack_offset": 60194,
+            "context_tokens": 640,
+            "needle_code": "2-6-9-4",
+            "generated_text": " access code for Vault 7 is 2-6-9-4.",
+            "hit": true,
+            "needle_insert_at": 512,
+            "live_payload_bytes": 8812800,
+            "evictions": 0
+          }
+        ],
+        "accuracy": 0.3333333333333333,
+        "per_depth_accuracy": {
+          "0.1": 0.0,
+          "0.5": 0.0,
+          "0.9": 1.0
+        },
+        "num_cases": 3,
+        "trials_per_depth": 1,
+        "depths": [
+          0.1,
+          0.5,
+          0.9
+        ]
+      }
+    }
+  },
+  "raw_latency_samples": {
+    "full_cache": [
+      54.180900003605835,
+      48.9035000015671,
+      45.58303333275641,
+      48.91913333752503,
+      51.045700015189745
+    ],
+    "stream_quant_full": [
+      69.5847333020841,
+      66.66700002582122,
+      66.47360000836973,
+      64.88643332462136,
+      66.70919999790688
+    ],
+    "foveated_sparse_int8": [
+      95.78133335647483,
+      68.13776665755238,
+      68.30246668929856,
+      70.95346667726214,
+      80.79333331746359
+    ],
+    "foveated_sparse_int8_dense": [
+      61.69743335340172,
+      61.82683331038182,
+      52.528566700251154,
+      61.77596666384488,
+      64.34876669663936
+    ],
+    "foveated_sparse_int8_k2": [
+      69.86123333141829,
+      69.18536666004609,
+      72.48589999896164,
+      77.70713333350916,
+      79.7207333186331
+    ],
+    "foveated_sparse_int8_k8": [
+      76.31146665274476,
+      69.24313333972047,
+      72.4593999912031,
+      74.954166659154,
+      82.25633332040161
+    ]
+  },
+  "elapsed_seconds": 41.8
+}

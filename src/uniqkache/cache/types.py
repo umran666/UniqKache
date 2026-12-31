@@ -238,6 +238,13 @@ class CacheStats:
     offloaded_layers: list[int] = field(default_factory=list)
     utilization_per_layer: list[float] | None = None
     payload_bytes: int = 0
+    # Physical HBM accounting (issue #103): logical payload_bytes is NOT the
+    # whole footprint. These fields report CUDA allocated/peak bytes and the
+    # largest temporary dequantisation scratch seen during traced actions.
+    # None on CPU or when not measured (missing is not zero).
+    physical_allocated_bytes: int | None = None
+    peak_allocated_bytes: int | None = None
+    dequant_scratch_bytes: int | None = None
 
     @property
     def memory_bytes(self) -> int:
@@ -295,6 +302,10 @@ class PolicyState:
     hit_count: torch.Tensor
     is_sink: torch.Tensor
     memory_pressure: float
+    # Amortised eviction headroom (e.g. FastKVCache.evict_block). Exposed so a
+    # pressure-adaptive policy can interpolate over the real eviction trigger
+    # window rather than always seeing pressure 1.0 (issue #119).
+    eviction_headroom: int = 0
     # Optional extra signals. Present as ``None`` when unavailable so that a
     # policy must handle their absence rather than silently seeing zeros.
     query_relevance: torch.Tensor | None = None

@@ -24,6 +24,7 @@ such a number as model quality.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -31,7 +32,15 @@ import torch
 import torch.nn.functional as F
 
 from uniqkache.cache.kv_cache import KVCache
+from uniqkache.metrics.cache_trace import (
+    CacheActionTrace,
+    ReplayReport,
+    attach_action_trace,
+    replay_action,
+    token_prefix_hash,
+)
 from uniqkache.models.base import LanguageModel
+from uniqkache.utils.device import resolve_device
 from uniqkache.utils.errors import BackendError
 from uniqkache.utils.logging import get_logger
 
@@ -127,6 +136,91 @@ def random_token_ids(
     return torch.randint(0, vocab_size, (batch_size, length), generator=generator)
 
 
+def _chunk_ends(seq_len: int, chunk_size: int, chunk_sizes: list[int] | None) -> list[int]:
+    """Causal chunk boundaries; ``chunk_sizes`` pins exact step boundaries."""
+    ends: list[int] = []
+    start = 0
+    if chunk_sizes is None:
+        while start < seq_len:
+            end = min(start + chunk_size, seq_len)
+            if end <= start:
+                break
+            ends.append(end)
+            start = end
+    else:
+        for size in chunk_sizes:
+            if start >= seq_len:
+                break
+            end = min(start + max(1, int(size)), seq_len)
+            if end <= start:
+                break
+            ends.append(end)
+            start = end
+    return ends
+
+
+def _controller_step_on_prefix(
+    cache: KVCache,
+    controller: Any,
+    trace: CacheActionTrace | None,
+    device: str | torch.device | None,
+) -> int:
+    """Run one online controller decision on the teacher-forced prefix (issue #102).
+
+    Only cache statistics from tokens already processed are visible; no future
+    token or generated-token information is passed. Actions are recorded in
+    ``trace`` with ``origin='controller'`` so replay can distinguish them from
+    policy-driven evictions that happen automatically inside ``forward()``.
+    """
+    from uniqkache.controllers.types import ActionKind, ControllerState
+
+    stats = cache.stats()
+    capacity = cache.config.capacity_for_layer(0)
+    if isinstance(capacity, list):
+        capacity = capacity[0] if capacity else None
+    dev = resolve_device(device)
+    state = ControllerState(
+        layer_idx=0,
+        step=int(cache.step),
+        num_tokens=int(cache.num_tokens(0)),
+        capacity=capacity,
+        device_bytes=int(stats.bytes_on_device),
+        offloaded_bytes=int(stats.bytes_offloaded),
+        device_byte_budget=controller.constraints.memory_budget_bytes,
+        latency_budget_ms=controller.constraints.latency_budget_ms,
+        recent_tpot_ms=None,
+        num_layers=int(cache.num_layers),
+        is_offloaded=bool(getattr(cache.store.layer(0), "is_offloaded", False)),
+        can_offload=dev.type != "cpu",
+    )
+    decision = controller.decide(state)
+    if trace is not None:
+        trace.pending_detail = decision.reason
+        trace.pending_origin = "controller"
+    try:
+        controller.apply(cache, decision)
+    except Exception as exc:
+        if trace is not None:
+            trace.record(
+                cache=cache,
+                step=int(cache.step),
+                action=decision.kind.value,
+                scope=(
+                    f"layer:{decision.layer_idx}"
+                    if isinstance(decision.layer_idx, int)
+                    else "all_layers"
+                ),
+                config={"origin": "controller", "reason": decision.reason},
+                result="rejected",
+                detail=f"{type(exc).__name__}: {exc}",
+            )
+    finally:
+        if trace is not None:
+            trace.pending_detail = ""
+            trace.pending_origin = None
+    return 1 if decision.kind is not ActionKind.RETAIN else 0
+
+
 def perplexity(
     model: LanguageModel,
     input_ids: torch.Tensor,
@@ -134,6 +228,10 @@ def perplexity(
     *,
     chunk_size: int = 1,
     device: str | torch.device | None = None,
+    action_trace: CacheActionTrace | None = None,
+    controller: Any = None,
+    reset_cache: bool = True,
+    chunk_sizes: list[int] | None = None,
 ) -> QualityResult:
     """Teacher-forced perplexity over ``input_ids``.
 
@@ -156,11 +254,26 @@ def perplexity(
         must record the value used.
     device:
         Device to synchronise against; informational only.
+    action_trace:
+        Optional :class:`~uniqkache.metrics.cache_trace.CacheActionTrace` to
+        attach to ``cache``; every transformation executed during this pass is
+        recorded with its causal token-prefix hash.
+    controller:
+        Optional adaptive controller. Consulted online at each causal chunk
+        boundary on the teacher-forced prefix only (no future-token leakage).
+    reset_cache:
+        Default True. Set False to evaluate the *existing transformed cache*
+        state without wiping it (e.g. after compression or offloading).
+    chunk_sizes:
+        Optional exact causal chunk sizes, overriding uniform ``chunk_size``.
 
     Returns
     -------
     QualityResult
-        ``metric="perplexity"``. Lower is better.
+        ``metric="perplexity"``. Lower is better. ``details`` carries
+        ``quality_eval_mode`` to distinguish free-running generation quality,
+        online teacher-forced controller evaluation and direct actual-state
+        evaluation.
     """
     if input_ids.dim() != 2:
         raise BackendError(f"input_ids must be [batch, seq], got {tuple(input_ids.shape)}")
@@ -181,6 +294,9 @@ def perplexity(
     vocab_size = int(input_ids.max().item()) + 1
     total_loss = 0.0
     total_scored = 0
+    trace: CacheActionTrace | None = None
+    controller_actions = 0
+    mode = "teacher_forced_perplexity"
 
     with torch.no_grad():
         if cache is None:
@@ -191,16 +307,37 @@ def perplexity(
             total_loss = float(F.cross_entropy(shifted_logits, targets, reduction="sum").item())
             total_scored = int(targets.numel())
         else:
-            cache.reset()
+            if reset_cache:
+                cache.reset()
+            trace = (
+                attach_action_trace(cache, action_trace)
+                if action_trace is not None
+                else getattr(cache, "action_trace", None)
+            )
+            if controller is not None:
+                mode = "teacher_forced_perplexity_online_controller"
+            elif not reset_cache:
+                mode = "teacher_forced_perplexity_actual_state"
             seq_len = int(input_ids.shape[1])
-            for start in range(0, seq_len, chunk_size):
-                end = min(start + chunk_size, seq_len)
+            ends = _chunk_ends(seq_len, chunk_size, chunk_sizes)
+            start_offset = 0 if reset_cache else int(cache.num_tokens(0))
+            previous_end = 0
+            for end in ends:
+                start = previous_end
+                previous_end = end
+                step = int(cache.step)
+                if trace is not None:
+                    trace.set_prefix(step, input_ids[:, :end])
                 chunk = input_ids[:, start:end]
                 with cache.defer_enforcement():
                     logits, weights = model.forward(
-                        chunk, cache=cache, start_pos=start, return_attention=record_attention
+                        chunk, cache=cache, start_pos=start_offset + start, return_attention=record_attention
                     )
                     _absorb_attention(cache, weights, num_queries=end - start)
+                if controller is not None:
+                    controller_actions += _controller_step_on_prefix(
+                        cache, controller, trace, device
+                    )
                 cache.advance()
                 vocab_size = logits.shape[-1]
 
@@ -225,6 +362,7 @@ def perplexity(
             num_tokens=0,
             is_interpretable=False,
             caveat="no token could be scored; the sequence was too short",
+            details={"quality_eval_mode": mode},
         )
 
     mean_loss = total_loss / total_scored
@@ -242,8 +380,130 @@ def perplexity(
             "chunk_size": chunk_size,
             "used_cache": cache is not None,
             "vocab_size": vocab_size,
+            "quality_eval_mode": mode,
+            "action_trace_sha256": trace.sha256() if trace is not None else None,
+            "controller_actions": controller_actions,
+            "reset_cache": reset_cache,
         },
     )
+
+
+def evaluate_actual_path(
+    model: LanguageModel,
+    token_ids: torch.Tensor,
+    cache: KVCache,
+    trace: CacheActionTrace,
+    *,
+    chunk_sizes: list[int],
+    device: str | torch.device | None = None,
+) -> tuple[QualityResult, ReplayReport]:
+    """Teacher-forced perplexity on the realized token sequence with trace replay.
+
+    Quality is measured on a cache that undergoes the exact recorded
+    transformations at the exact causal boundaries. Actions marked
+    ``origin='policy'`` are produced automatically by the cache during
+    ``forward()`` and are verified rather than re-executed; controller and
+    post-hoc actions are replayed at their recorded step. Replay is refused if
+    the token prefix hash or action boundary disagrees (issue #102).
+    """
+    replay = CacheActionTrace(mode="replay")
+    attach_action_trace(cache, replay)
+    actions_by_step: dict[int, list[Any]] = defaultdict(list)
+    for action in trace.actions:
+        actions_by_step[int(action.step)].append(action)
+
+    seq_len = int(token_ids.shape[1])
+    vocab_size = int(token_ids.max().item()) + 1
+    total_loss = 0.0
+    total_scored = 0
+    record_attention = bool(cache.policy is not None and cache.policy.uses_attention)
+    ends = _chunk_ends(seq_len, 1, chunk_sizes)
+
+    def _refuse(reason: str, num_tokens: int) -> tuple[QualityResult, ReplayReport]:
+        report = ReplayReport(False, len(replay.actions), reason, replay)
+        result = QualityResult(
+            metric="perplexity",
+            value=None,
+            num_tokens=num_tokens,
+            is_interpretable=False,
+            caveat=f"action-trace replay refused: {reason}",
+            details={
+                "quality_eval_mode": "teacher_forced_perplexity_replay_refused",
+                "action_trace_sha256": trace.sha256(),
+                "replay_verified": False,
+                "replay_reason": reason,
+            },
+        )
+        return result, report
+
+    with torch.no_grad():
+        previous_end = 0
+        for end in ends:
+            start = previous_end
+            previous_end = end
+            step = int(cache.step)
+            replay.set_prefix(step, token_ids[:, :end])
+            expected = trace.token_prefix_hashes.get(step)
+            if expected is not None and expected != replay.token_prefix_hashes[step]:
+                return _refuse(f"token prefix mismatch at step {step}", total_scored)
+            chunk = token_ids[:, start:end]
+            with cache.defer_enforcement():
+                logits, weights = model.forward(
+                    chunk, cache=cache, start_pos=start, return_attention=record_attention
+                )
+                _absorb_attention(cache, weights, num_queries=end - start)
+            for action in actions_by_step.get(step, []):
+                if action.config.get("origin") == "policy":
+                    continue
+                ok, reason = replay_action(cache, action, replay)
+                if not ok:
+                    return _refuse(reason, total_scored)
+            cache.advance()
+            vocab_size = logits.shape[-1]
+            num_targets = min(end, seq_len - 1) - start
+            if num_targets <= 0:
+                continue
+            shifted_logits = logits[:, :num_targets, :].reshape(-1, vocab_size)
+            targets = token_ids[:, start + 1 : start + 1 + num_targets].reshape(-1)
+            total_loss += float(F.cross_entropy(shifted_logits, targets, reduction="sum").item())
+            total_scored += int(targets.numel())
+
+    # Post-hoc actions (compression, offload/prefetch) executed after generation
+    # are recorded at the final cache.step; replay them before comparing traces.
+    final_step = int(cache.step)
+    for action in actions_by_step.get(final_step, []):
+        if action.config.get("origin") == "policy":
+            continue
+        ok, reason = replay_action(cache, action, replay)
+        if not ok:
+            return _refuse(reason, total_scored)
+
+    ok, reason = trace.verify_compatible(replay, require_prefix=True)
+    if not ok:
+        return _refuse(reason, total_scored)
+
+    mean_loss = total_loss / total_scored if total_scored else 0.0
+    value = float(torch.exp(torch.tensor(mean_loss)).item()) if total_scored else None
+    random_weights = _model_has_random_weights(model)
+    result = QualityResult(
+        metric="perplexity",
+        value=value,
+        num_tokens=total_scored,
+        is_interpretable=not random_weights,
+        caveat=RANDOM_WEIGHT_CAVEAT if random_weights else "",
+        details={
+            "mean_cross_entropy": mean_loss,
+            "chunk_size": 1,
+            "used_cache": True,
+            "vocab_size": vocab_size,
+            "quality_eval_mode": "teacher_forced_perplexity_replay",
+            "action_trace_sha256": trace.sha256(),
+            "replay_trace_sha256": replay.sha256(),
+            "replay_verified": True,
+            "chunk_sizes": chunk_sizes,
+        },
+    )
+    return result, ReplayReport(True, len(replay.actions), reason, replay)
 
 
 def exact_match(prediction: torch.Tensor, reference: torch.Tensor) -> float:
@@ -272,6 +532,8 @@ def needle_retrieval(
     depth: float = 0.5,
     seed: int = 0,
     cache: KVCache | None = None,
+    controller: Any = None,
+    action_trace: CacheActionTrace | None = None,
 ) -> QualityResult:
     """Measure whether the model can retrieve an inserted token sequence.
 
@@ -341,20 +603,31 @@ def needle_retrieval(
     )
 
     with torch.no_grad():
+        trace: CacheActionTrace | None = None
         if cache is not None:
             cache.reset()
+            trace = (
+                attach_action_trace(cache, action_trace)
+                if action_trace is not None
+                else getattr(cache, "action_trace", None)
+            )
             record_attention = cache.policy is not None and cache.policy.uses_attention
             with cache.defer_enforcement():
                 logits, weights = model.forward(
                     context, cache=cache, start_pos=0, return_attention=record_attention
                 )
                 _absorb_attention(cache, weights, num_queries=context.shape[1])
+            if controller is not None:
+                _controller_step_on_prefix(cache, controller, trace, cache.config.device)
+                if trace is not None:
+                    trace.set_prefix(int(cache.step), context)
             cache.advance()
         else:
             logits, _ = model.forward(context)
 
         # Greedy continuation from the final position, for as many tokens as the
-        # needle is long.
+        # needle is long. This is free-running generation quality, distinct from
+        # teacher-forced perplexity (issue #102).
         generated = [logits[:, -1, :].argmax(dim=-1, keepdim=True)]
         position = context.shape[1]
         for _ in range(needle_len - 1):
@@ -367,6 +640,12 @@ def needle_retrieval(
                         return_attention=record_attention,
                     )
                     _absorb_attention(cache, weights, num_queries=1)
+                if controller is not None:
+                    _controller_step_on_prefix(cache, controller, trace, cache.config.device)
+                    if trace is not None:
+                        trace.set_prefix(
+                            int(cache.step), torch.cat([context] + generated, dim=1)
+                        )
                 cache.advance()
             else:
                 raise BackendError(
@@ -403,6 +682,12 @@ def needle_retrieval(
             "seed": seed,
             "predicted": prediction.reshape(-1).tolist(),
             "expected": needle.reshape(-1).tolist(),
+            "quality_eval_mode": (
+                "needle_free_running_online_controller"
+                if controller is not None
+                else "needle_free_running"
+            ),
+            "action_trace_sha256": trace.sha256() if trace is not None else None,
         },
     )
 
@@ -410,6 +695,7 @@ def needle_retrieval(
 __all__ = [
     "RANDOM_WEIGHT_CAVEAT",
     "QualityResult",
+    "evaluate_actual_path",
     "exact_match",
     "needle_retrieval",
     "perplexity",

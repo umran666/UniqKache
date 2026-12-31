@@ -43,7 +43,8 @@ if TYPE_CHECKING:
     from uniqkache.allocation.base import BaseAllocationStrategy
     from uniqkache.controllers.adaptive import AdaptiveController
     from uniqkache.runtime.pressure import MemoryPressureMonitor
-from uniqkache.controllers.types import ControllerState
+from uniqkache.controllers.types import ActionKind, ControllerState
+from uniqkache.metrics.cache_trace import CacheActionTrace, attach_action_trace, physical_cache_stats
 from uniqkache.utils.device import (
     current_memory_bytes,
     peak_memory_bytes,
@@ -102,6 +103,14 @@ class GenerationResult:
     per_step_ms: list[float] = field(default_factory=list)
     peak_memory_bytes: int | None = None
     cache_stats: dict[str, Any] = field(default_factory=dict)
+    # Issue #102: exact cache-action execution trace and the causal token
+    # sequence that produced it, so quality can be measured on the actual
+    # transformed cache rather than a fresh untouched one.
+    action_trace: CacheActionTrace | None = None
+    realized_token_ids: torch.Tensor | None = None
+    chunk_sizes: list[int] | None = None
+    physical_allocated_bytes: int | None = None
+    dequant_scratch_bytes: int | None = None
     hit_stop_token: bool = False
 
     def to_dict(self) -> dict[str, Any]:
@@ -171,6 +180,7 @@ class GenerationEngine:
         allocation_strategy: BaseAllocationStrategy | None = None,
         controller: AdaptiveController | None = None,
         pressure_monitor: MemoryPressureMonitor | None = None,
+        trace: CacheActionTrace | None = None,
     ) -> None:
         self.model = model
         self.cache = cache
@@ -178,6 +188,7 @@ class GenerationEngine:
         self.allocation_strategy = allocation_strategy
         self.controller = controller
         self.pressure_monitor = pressure_monitor
+        self.trace = trace
 
         if record_attention is None:
             policy = cache.policy
@@ -211,12 +222,14 @@ class GenerationEngine:
         if input_ids.shape[1] == 0:
             raise BackendError("prompt is empty; prefill requires at least one token")
 
+        self.trace = attach_action_trace(self.cache, self.trace)
         self.cache.reset()
         reset_peak_memory(self.device)
 
         prompt_tokens = int(input_ids.shape[1])
         generated: list[torch.Tensor] = []
         per_step_ms: list[float] = []
+        chunk_sizes: list[int] = [prompt_tokens]
         # The controller's latency signal reads this same list, so its
         # "observed time so far" is exactly what the timing columns report.
         self._per_step_samples: list[float] = per_step_ms
@@ -224,10 +237,12 @@ class GenerationEngine:
         # ---- prefill -----------------------------------------------------
         synchronize(self.device)
         t_start = time.perf_counter()
+        self._set_trace_prefix(0, input_ids, [])
         logits, _ = self._forward(input_ids, start_pos=0, is_prefill=True)
         synchronize(self.device)
         prefill_ms = (time.perf_counter() - t_start) * 1000.0
         ttft_ms = prefill_ms if self.config.max_new_tokens else None
+        self._set_trace_prefix(int(self.cache.step), input_ids, generated)
 
         if self.allocation_strategy is not None:
             total_budget = self.cache.config.total_capacity()
@@ -265,12 +280,15 @@ class GenerationEngine:
             if hit_stop:
                 break
             position = prompt_tokens + step - 1
+            self._set_trace_prefix(int(self.cache.step), input_ids, generated[:step])
             step_logits, _ = self._forward(next_token, start_pos=position, is_prefill=False)
             synchronize(self.device)
+            chunk_sizes.append(1)
 
             next_token = self._select_token(step_logits[:, -1, :])
             generated.append(next_token)
             self.cache.advance()
+            self._set_trace_prefix(int(self.cache.step), input_ids, generated)
 
             if self.config.stop_token_id is not None and bool(
                 (next_token == self.config.stop_token_id).all()
@@ -305,6 +323,15 @@ class GenerationEngine:
             len(per_step_ms) / (decode_ms / 1000.0) if decode_ms > 0 and per_step_ms else None
         )
 
+        self._set_trace_prefix(int(self.cache.step), input_ids, generated)
+        chunk_sizes.extend([1] * max(0, len(generated) - 1 - (len(chunk_sizes) - 1)))
+        realized_ids = (
+            torch.cat([input_ids] + [g.to(device=input_ids.device) for g in generated], dim=1)
+            if generated
+            else input_ids.clone()
+        )
+        physical_alloc, _, dequant_scratch = physical_cache_stats(self.cache)
+
         return GenerationResult(
             generated_ids=generated_ids,
             prompt_tokens=prompt_tokens,
@@ -318,8 +345,26 @@ class GenerationEngine:
             per_step_ms=per_step_ms,
             peak_memory_bytes=peak_memory_bytes(self.device),
             cache_stats=self.cache.stats().to_dict(),
+            action_trace=self.trace,
+            realized_token_ids=realized_ids,
+            chunk_sizes=chunk_sizes,
+            physical_allocated_bytes=physical_alloc,
+            dequant_scratch_bytes=dequant_scratch,
             hit_stop_token=hit_stop,
         )
+
+    def _set_trace_prefix(
+        self, step: int, input_ids: torch.Tensor, generated: list[torch.Tensor]
+    ) -> None:
+        """Record the exact causal prefix visible at ``step`` (no future tokens)."""
+        if self.trace is None:
+            return
+        if generated:
+            parts = [input_ids] + [g.to(device=input_ids.device) for g in generated]
+            prefix = torch.cat(parts, dim=1)
+        else:
+            prefix = input_ids
+        self.trace.set_prefix(step, prefix)
 
     # ------------------------------------------------------------------
 
@@ -397,7 +442,41 @@ class GenerationEngine:
             can_offload=self.device.type != "cpu",
         )
         decision = self.controller.decide(state)
-        self.controller.apply(self.cache, decision)
+        if self.trace is not None:
+            self.trace.pending_detail = decision.reason
+            self.trace.pending_origin = "controller"
+        try:
+            self.controller.apply(self.cache, decision)
+        except Exception as exc:
+            # Infeasible decisions (e.g. RECOMPUTE without a recompute_fn) are
+            # recorded as rejected actions instead of silently vanishing or
+            # aborting the run; replay then verifies the same rejection.
+            if self.trace is not None:
+                last = self.trace.actions[-1] if self.trace.actions else None
+                already_recorded = (
+                    last is not None
+                    and last.result == "rejected"
+                    and last.action == decision.kind.value
+                    and last.step == int(self.cache.step)
+                )
+                if not already_recorded:
+                    self.trace.record(
+                        cache=self.cache,
+                        step=int(self.cache.step),
+                        action=decision.kind.value,
+                        scope=(
+                            f"layer:{decision.layer_idx}"
+                            if isinstance(decision.layer_idx, int)
+                            else "all_layers"
+                        ),
+                        config={"origin": "controller", "reason": decision.reason},
+                        result="rejected",
+                        detail=f"{type(exc).__name__}: {exc}",
+                    )
+        finally:
+            if self.trace is not None:
+                self.trace.pending_detail = ""
+                self.trace.pending_origin = None
 
     def _recent_tpot_ms(self) -> float | None:
         """Mean observed decode-step time so far, or None before any step."""

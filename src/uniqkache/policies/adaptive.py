@@ -105,8 +105,9 @@ class AdaptivePolicy(BaseCachePolicy):
         pressure_floor: float = 0.5,
         pressure_ceiling: float = 1.0,
         normalize: str = "rank",
-        min_free_fraction: float = 0.05,
-    ) -> None:
+    min_free_fraction: float = 0.05,
+    pressure_headroom_fraction: float = 0.25,
+) -> None:
         if normalize not in {"minmax", "rank"}:
             raise ValueError(f"normalize must be 'minmax' or 'rank', got {normalize!r}")
         if not 0.0 <= recency_weight_at_low_pressure <= 1.0:
@@ -120,6 +121,10 @@ class AdaptivePolicy(BaseCachePolicy):
             )
         if not 0.0 <= min_free_fraction <= 1.0:
             raise ValueError("min_free_fraction must be in [0, 1]")
+        if pressure_headroom_fraction < 0.0:
+            raise ValueError(
+                f"pressure_headroom_fraction must be >= 0, got {pressure_headroom_fraction}"
+            )
 
         self.recency_weight_at_low_pressure = recency_weight_at_low_pressure
         self.recency_weight_at_high_pressure = recency_weight_at_high_pressure
@@ -127,6 +132,7 @@ class AdaptivePolicy(BaseCachePolicy):
         self.pressure_ceiling = pressure_ceiling
         self.normalize = normalize
         self.min_free_fraction = min_free_fraction
+        self.pressure_headroom_fraction = pressure_headroom_fraction
 
         #: Weights realised by the most recent :meth:`score` call. Exposed so a
         #: test or a plot can verify the mechanism actually engaged, rather than
@@ -150,19 +156,40 @@ class AdaptivePolicy(BaseCachePolicy):
         high = self.recency_weight_at_high_pressure
         return low + alpha * (high - low)
 
+    def effective_pressure(self, state: PolicyState) -> float:
+        """Eviction-relative pressure in ``[0, 1]`` (issue #119).
+
+        ``PolicyState.memory_pressure`` is ``num_cached / capacity``, clamped at
+        1.0. Because eviction only runs once ``num_cached > capacity``, every
+        real eviction scored at pressure exactly 1.0, so the interpolated
+        weighting in :meth:`recency_weight` could never engage. Here the
+        pressure denominator includes a soft headroom (``eviction_headroom``
+        plus ``pressure_headroom_fraction`` of capacity), so the first eviction
+        lands inside the interpolation window and pressure rises toward 1.0 as
+        occupancy approaches the true amortised trigger.
+        """
+        capacity = state.capacity
+        if not capacity or capacity <= 0:
+            return state.memory_pressure
+        denominator = capacity * (1.0 + self.pressure_headroom_fraction) + max(
+            state.eviction_headroom, 0
+        )
+        return min(1.0, state.num_cached / max(denominator, 1))
+
     def score(self, state: PolicyState) -> torch.Tensor:
         """Blended score; higher means more worth retaining."""
         if state.num_cached == 0:
             self.last_realised_weights = {}
             return torch.zeros(0, dtype=torch.float32, device=state.positions.device)
 
-        free_fraction = 1.0 - state.memory_pressure
-        recency_w = self.recency_weight(state.memory_pressure, free_fraction)
+        pressure = self.effective_pressure(state)
+        free_fraction = max(0.0, 1.0 - pressure)
+        recency_w = self.recency_weight(pressure, free_fraction)
         attention_w = 1.0 - recency_w
         self.last_realised_weights = {
             "attention": attention_w,
             "recency": recency_w,
-            "memory_pressure": state.memory_pressure,
+            "memory_pressure": pressure,
         }
 
         attention = (
@@ -196,6 +223,7 @@ class AdaptivePolicy(BaseCachePolicy):
                 "pressure_ceiling": self.pressure_ceiling,
                 "normalize": self.normalize,
                 "min_free_fraction": self.min_free_fraction,
+                "pressure_headroom_fraction": self.pressure_headroom_fraction,
                 "validated": False,
             }
         )

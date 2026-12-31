@@ -616,6 +616,7 @@ class FastKVCache:
             hit_count=meta.hit_count,
             is_sink=meta.is_sink(),
             memory_pressure=pressure,
+            eviction_headroom=self.evict_block,
         )
 
     def enforce_capacity(self, layer_idx: int | None = None) -> int:
@@ -665,6 +666,9 @@ class FastKVCache:
         uncompressed = self._store.uncompressed_bytes()
         resident = self._store.bytes_total()
         ratio = (uncompressed / resident) if resident > 0 else 1.0
+        from uniqkache.metrics.cache_trace import physical_cache_stats as _physical_cache_stats
+
+        physical_alloc, physical_peak, dequant_scratch = _physical_cache_stats(self)
         utilization: float | None = None
         utilization_per_layer: list[float] | None = None
         if capacity is not None:
@@ -696,6 +700,9 @@ class FastKVCache:
             offloaded_layers=[],
             utilization_per_layer=utilization_per_layer,
             payload_bytes=sum(layer.payload_bytes() for layer in self._store.layers),
+            physical_allocated_bytes=physical_alloc,
+            peak_allocated_bytes=physical_peak,
+            dequant_scratch_bytes=dequant_scratch,
         )
 
     def state_dict(self) -> dict[str, object]:

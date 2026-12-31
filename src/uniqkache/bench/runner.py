@@ -32,9 +32,11 @@ from uniqkache.bench.config import ExperimentConfig, RunSpec
 from uniqkache.cache.kv_cache import KVCache
 from uniqkache.cache.types import CacheConfig
 from uniqkache.controllers import ActionKind, AdaptiveController, Constraints
+from uniqkache.metrics.cache_trace import CacheActionTrace, token_prefix_hash
 from uniqkache.metrics.latency import LatencyStats
 from uniqkache.metrics.quality import (
     QualityResult,
+    evaluate_actual_path,
     needle_retrieval,
     perplexity,
     random_token_ids,
@@ -354,6 +356,8 @@ def _quality_reference(
     dtype: torch.dtype,
     device: str,
     memo: dict[tuple[Any, ...], float],
+    token_ids: torch.Tensor | None = None,
+    chunk_sizes: list[int] | None = None,
 ) -> float | None:
     """Full-cache quality in the spec's metric for this run, memoised.
 
@@ -363,19 +367,21 @@ def _quality_reference(
     is a bare number with nothing to compare against, and the reader cannot
     tell whether the policy cost anything.
     """
+    eval_ids = token_ids if token_ids is not None else prompt
     key = (
         spec.model,
         spec.model_revision,
         json.dumps(built.config, sort_keys=True, default=str),
         str(device),
         spec.seed,
-        int(prompt.shape[0]),
-        int(prompt.shape[1]),
+        int(eval_ids.shape[0]),
+        int(eval_ids.shape[1]),
         spec.quality_chunk_size,
         str(dtype),
         spec.quality_metric,
         spec.needle_length,
         spec.needle_depth,
+        tuple(chunk_sizes) if chunk_sizes is not None else None,
     )
     if key in memo:
         return memo[key]
@@ -397,7 +403,12 @@ def _quality_reference(
         )
     else:
         result = perplexity(
-            built.model, prompt, cache=unbounded, chunk_size=spec.quality_chunk_size, device=device
+            built.model,
+            eval_ids,
+            cache=unbounded,
+            chunk_size=spec.quality_chunk_size,
+            device=device,
+            chunk_sizes=chunk_sizes,
         )
     if result.value is not None and math.isfinite(result.value):
         memo[key] = result.value
@@ -533,6 +544,7 @@ def _run_single_spec(
 
     controller = _build_controller(spec)
     pressure_monitor = _build_pressure_monitor(spec, gen_cache)
+    trace = CacheActionTrace()
 
     engine = GenerationEngine(
         built.model,
@@ -541,9 +553,11 @@ def _run_single_spec(
         allocation_strategy=allocation_strategy,
         controller=controller,
         pressure_monitor=pressure_monitor,
+        trace=trace,
     )
     generation = engine.generate(prompt)
     latencies = LatencyStats.from_samples(generation.per_step_ms)
+    trace = getattr(gen_cache, "action_trace", trace)
 
     if spec.compressor is not None:
         # Compression is applied here, after the generation phase, and is
@@ -570,24 +584,36 @@ def _run_single_spec(
     tier_actions = _apply_tier_actions(spec, gen_cache, device)
     if tier_actions:
         generation.cache_stats = gen_cache.stats().to_dict()
+    # Post-hoc compression / offload actions execute after the last decode step
+    # at cache.step == len(generated); record the causal token prefix they saw
+    # so replay can verify the exact same boundary.
+    if generation.realized_token_ids is not None:
+        trace.set_prefix(int(gen_cache.step), generation.realized_token_ids)
 
     # ---- quality ---------------------------------------------------------
+    # Primary quality is measured on the ACTUAL transformed cache via online
+    # evaluation on the teacher-forced prompt prefix (same policy/controller,
+    # no future-token leakage). Exact action-trace replay on the realized
+    # sequence is additionally verified when token sequence and action
+    # boundaries are identical (issue #102).
     quality: QualityResult | None = None
     reference: float | None = None
+    quality_eval_mode = "no_action_equivalence"
+    replay_verified: bool | None = None
+    replay_reason: str | None = None
+    quality_actions_trace: CacheActionTrace | None = None
     if spec.measure_quality:
         quality_capacity = gen_cache.capacity if allocation_strategy is not None else capacity
-        quality_cache = _make_cache(
-            spec, built, capacity=quality_capacity, dtype=dtype, device=device
-        )
+        actions_present = len(trace.actions) > 0
         if spec.quality_metric == "needle_retrieval":
-            # The needle task builds its own haystack from the same length and
-            # seed knobs, so the run stays reproducible from its spec. The
-            # reference is evaluated in the same metric, not in perplexity:
-            # mixing the two would make quality_delta meaningless.
             needle = random_token_ids(
                 built.vocab_size, spec.needle_length, seed=spec.seed + 1, batch_size=spec.batch_size
             )
             needle = needle.to(device)
+            needle_cache = _make_cache(
+                spec, built, capacity=quality_capacity, dtype=dtype, device=device
+            )
+            needle_trace = CacheActionTrace(mode="online")
             quality = needle_retrieval(
                 built.model,
                 haystack_length=max(spec.context_length, spec.needle_length + 2),
@@ -595,22 +621,109 @@ def _run_single_spec(
                 vocab_size=built.vocab_size,
                 depth=spec.needle_depth,
                 seed=spec.seed,
-                cache=quality_cache,
+                cache=needle_cache,
+                controller=_build_controller(spec),
+                action_trace=needle_trace,
+            )
+            quality_eval_mode = "needle_free_running_online_controller"
+            quality_actions_trace = needle_trace
+            if quality.details is None:
+                quality.details = {}
+            quality.details["replay_verified"] = None
+            quality.details["replay_unsupported_reason"] = (
+                "needle retrieval uses a different token sequence; action-trace replay "
+                "requires identical token sequence and action boundaries"
             )
         else:
+            online_cache = _make_cache(
+                spec, built, capacity=quality_capacity, dtype=dtype, device=device
+            )
+            online_trace = CacheActionTrace(mode="online")
             quality = perplexity(
                 built.model,
                 prompt,
-                cache=quality_cache,
+                cache=online_cache,
                 chunk_size=spec.quality_chunk_size,
                 device=device,
+                action_trace=online_trace,
+                controller=_build_controller(spec),
             )
+            quality_actions_trace = online_trace
+            if not actions_present:
+                quality_eval_mode = "no_action_equivalence"
+            elif controller is not None:
+                quality_eval_mode = "teacher_forced_perplexity_online_controller"
+            else:
+                quality_eval_mode = "teacher_forced_perplexity_online_policy"
+
+            if quality.details is None:
+                quality.details = {}
+            if actions_present and generation.realized_token_ids is not None:
+                replay_cache = _make_cache(
+                    spec, built, capacity=quality_capacity, dtype=dtype, device=device
+                )
+                if replay_cache.policy is None and gen_cache.policy is not None:
+                    from uniqkache.policies import build_policy
+
+                    replay_cache.policy = build_policy(spec.policy, **spec.policy_kwargs)
+                replay_quality, report = evaluate_actual_path(
+                    built.model,
+                    generation.realized_token_ids,
+                    replay_cache,
+                    trace,
+                    chunk_sizes=generation.chunk_sizes
+                    or [int(generation.realized_token_ids.shape[1])],
+                    device=device,
+                )
+                replay_verified = report.verified
+                replay_reason = None if report.verified else report.reason
+                quality.details["replay_quality"] = replay_quality.value
+                quality.details["replay_verified"] = report.verified
+                quality.details["replay_trace_sha256"] = report.replay_trace.sha256()
+                if report.verified:
+                    quality_eval_mode += "_verified_replay"
+                else:
+                    quality.details["replay_reason"] = report.reason
+            else:
+                if quality.details is None:
+                    quality.details = {}
+                quality.details["replay_verified"] = None
+                quality.details["replay_unsupported_reason"] = (
+                    "no cache actions were executed; free-running generation quality and "
+                    "teacher-forced perplexity remain distinct"
+                )
         if spec.policy == "full_cache":
             reference = quality.value
         else:
             reference = _quality_reference(
                 spec, built, prompt, dtype=dtype, device=device, memo=memo
             )
+        if quality.details is None:
+            quality.details = {}
+        # Generation and quality evaluation share one model instance, so the
+        # attention backend cannot silently differ between them. Record it
+        # explicitly for auditability (issue #102).
+        hf_config = getattr(getattr(built.model, "model", None), "config", None)
+        attention_backend = (
+            getattr(hf_config, "_attn_implementation", "eager")
+            if hf_config is not None
+            else "synthetic_dense"
+        )
+        quality.details["attention_backend"] = attention_backend
+        quality.details["quality_eval_mode"] = quality_eval_mode
+        quality.details["action_trace_sha256"] = trace.sha256()
+        quality.details["quality_trace_sha256"] = (
+            (quality_actions_trace.sha256() if quality_actions_trace is not None else None)
+        )
+        quality.details["token_sequence_sha256"] = (
+            token_prefix_hash(generation.realized_token_ids)
+            if generation.realized_token_ids is not None
+            else None
+        )
+        if replay_verified is not None:
+            quality.details["replay_verified"] = replay_verified
+        if replay_reason is not None:
+            quality.details["replay_reason"] = replay_reason
 
     # ---- record ----------------------------------------------------------
     hardware = describe_hardware(resolve_device(device))
@@ -635,19 +748,17 @@ def _run_single_spec(
             + "offload requested on a single-tier device (no cheaper tier to move "
             "bytes to); see policy_config.tier_actions"
         )
-    if controller is not None and any(
-        decision.kind is not ActionKind.RETAIN for decision in controller.trace
-    ):
-        # The quality pass runs its own cache, configured identically but
-        # without the controller, so quality_value does not price the actions
-        # taken during generation. Say so; a byte reduction in the record
-        # alongside an unchanged quality number is otherwise easy to misread
-        # as "the action was free".
+    if quality_eval_mode.startswith("teacher_forced_perplexity_online"):
         notes = (
             (notes + " " if notes else "")
-            + "controller-driven run: the quality pass runs its own cache without the "
-            "controller, so quality_value does not price the controller's actions; "
-            "see docs/benchmarks.md"
+            + f"quality evaluated on the actual transformed cache ({quality_eval_mode}); "
+            "see quality_details and cache_action_trace"
+        )
+    if replay_reason is not None:
+        notes = (
+            (notes + " " if notes else "")
+            + f"action-trace replay was refused ({replay_reason}); "
+            "quality fell back to online controller evaluation on the teacher-forced prefix"
         )
 
     record = BenchmarkRecord(
@@ -701,6 +812,19 @@ def _run_single_spec(
         gpu_total_memory_bytes=hardware.total_memory_bytes,
         gpu_compute_capability=hardware.compute_capability,
         peak_memory_bytes=generation.peak_memory_bytes,
+        cache_peak_allocated_bytes=cache_stats.get("peak_allocated_bytes"),
+        cache_dequant_scratch_bytes=(
+            cache_stats.get("dequant_scratch_bytes")
+            if cache_stats.get("dequant_scratch_bytes") is not None
+            else generation.dequant_scratch_bytes
+        ),
+        cache_action_trace=trace.to_dict(),
+        cache_action_trace_sha256=trace.sha256(),
+        token_sequence_sha256=(
+            token_prefix_hash(generation.realized_token_ids)
+            if generation.realized_token_ids is not None
+            else None
+        ),
         cache_bytes_total=cache_stats.get("bytes_total"),
         cache_payload_bytes=cache_stats.get("payload_bytes"),
         cache_bytes_on_device=cache_stats.get("bytes_on_device"),
@@ -721,6 +845,12 @@ def _run_single_spec(
         quality_value=quality.value if quality else None,
         quality_reference=reference,
         quality_details=(quality.details or {}) if quality else {},
+        quality_eval_mode=quality_eval_mode,
+        quality_trace_sha256=(
+            (quality_actions_trace.sha256() if quality_actions_trace is not None else None)
+            if quality
+            else None
+        ),
         repetitions=spec.repetitions,
         seeds=[spec.seed],
         seed=spec.seed,

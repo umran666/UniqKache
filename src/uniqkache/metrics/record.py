@@ -195,6 +195,14 @@ class BenchmarkRecord:
     # adapter's mirror duplication). Subtract from `cache_bytes_total` for the
     # model-native footprint. None when there is no known holder overhead.
     mirror_overhead_bytes: int | None = None
+    # Peak allocated HBM and temporary dequantisation scratch (issue #103).
+    # Logical payload_bytes is not the physical footprint; None on CPU.
+    cache_peak_allocated_bytes: int | None = None
+    cache_dequant_scratch_bytes: int | None = None
+    # Deterministic cache-action execution trace (issue #102).
+    cache_action_trace: dict[str, Any] | None = None
+    cache_action_trace_sha256: str | None = None
+    token_sequence_sha256: str | None = None
 
     # -- latency ----------------------------------------------------------
     ttft_ms: float | None = None
@@ -211,6 +219,11 @@ class BenchmarkRecord:
     quality_value: float | None = None
     quality_reference: float | None = None
     quality_details: dict[str, Any] = field(default_factory=dict)
+    # How quality was evaluated: no_action_equivalence, online_controller,
+    # replay, actual_state, needle_online_controller, etc. Distinct from
+    # free-running generation quality (issue #102).
+    quality_eval_mode: str | None = None
+    quality_trace_sha256: str | None = None
 
     # -- multi-seed / repetitions -----------------------------------------
     repetitions: int = 1
@@ -353,6 +366,8 @@ def validate_record(record: BenchmarkRecord) -> list[str]:
         "cache_compression_ratio",
         "cache_final_tokens",
         "mirror_overhead_bytes",
+        "cache_peak_allocated_bytes",
+        "cache_dequant_scratch_bytes",
         "ttft_ms",
         "tpot_ms",
         "prefill_ms",
@@ -459,6 +474,15 @@ def validate_record(record: BenchmarkRecord) -> list[str]:
             "diagnostic of cache behaviour but must not be reported as model quality; "
             "see docs/research.md."
         )
+
+    if record.cache_action_trace is not None and record.cache_action_trace_sha256 is None:
+        problems.append("cache_action_trace is present but its sha256 is missing")
+    if (
+        record.cache_action_trace is not None
+        and isinstance(record.cache_action_trace, dict)
+        and record.cache_action_trace.get("sha256") != record.cache_action_trace_sha256
+    ):
+        problems.append("cache_action_trace_sha256 disagrees with cache_action_trace")
 
     if record.repetitions < 1:
         problems.append(f"repetitions must be >= 1, got {record.repetitions}")

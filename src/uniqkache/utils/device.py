@@ -82,6 +82,23 @@ def current_memory_bytes(device: torch.device) -> int | None:
     return int(torch.cuda.memory_allocated(device))
 
 
+def physical_memory_snapshot(device: torch.device | None = None) -> dict[str, int | None]:
+    """Physical HBM accounting: allocated, peak allocated and reserved bytes.
+
+    Logical ``payload_bytes`` counts only cache representation bytes; it
+    excludes allocator overhead and temporary dequantisation scratch (issue
+    #103). On CPU all fields are ``None`` -- missing is not zero.
+    """
+    dev = resolve_device(device)
+    if dev.type != "cuda" or not torch.cuda.is_available():
+        return {"allocated_bytes": None, "peak_allocated_bytes": None, "reserved_bytes": None}
+    return {
+        "allocated_bytes": int(torch.cuda.memory_allocated(dev)),
+        "peak_allocated_bytes": int(torch.cuda.max_memory_allocated(dev)),
+        "reserved_bytes": int(torch.cuda.memory_reserved(dev)),
+    }
+
+
 def tensor_bytes(tensor: torch.Tensor) -> int:
     """Exact storage size of a tensor in bytes."""
     return int(tensor.numel() * tensor.element_size())
@@ -150,6 +167,7 @@ __all__ = [
     "current_memory_bytes",
     "describe_hardware",
     "peak_memory_bytes",
+    "physical_memory_snapshot",
     "reset_peak_memory",
     "resolve_device",
     "synchronize",

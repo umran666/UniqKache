@@ -1,0 +1,101 @@
+{
+  "gpu_types_requested": [
+    "T4",
+    "L4",
+    "A10G",
+    "L40S",
+    "A100-40GB",
+    "A100-80GB",
+    "H100"
+  ],
+  "results": {
+    "T4": {
+      "cuda_available": true,
+      "device_name": "Tesla T4",
+      "vram_gb": 15.65,
+      "compute_capability": "7.5",
+      "sm_count": 40,
+      "torch": "2.5.1+cu121",
+      "cuda": "12.1",
+      "matmul_1024_ms": 4.2374,
+      "status": "ok",
+      "wall_seconds": 14.3
+    },
+    "L4": {
+      "cuda_available": true,
+      "device_name": "NVIDIA L4",
+      "vram_gb": 23.71,
+      "compute_capability": "8.9",
+      "sm_count": 58,
+      "torch": "2.5.1+cu121",
+      "cuda": "12.1",
+      "matmul_1024_ms": 7.3685,
+      "status": "ok",
+      "wall_seconds": 8.6
+    },
+    "A10G": {
+      "cuda_available": true,
+      "device_name": "NVIDIA A10G",
+      "vram_gb": 23.71,
+      "compute_capability": "8.6",
+      "sm_count": 80,
+      "torch": "2.5.1+cu121",
+      "cuda": "12.1",
+      "matmul_1024_ms": 10.5402,
+      "status": "ok",
+      "wall_seconds": 8.3
+    },
+    "L40S": {
+      "cuda_available": true,
+      "device_name": "NVIDIA L40S",
+      "vram_gb": 47.72,
+      "compute_capability": "8.9",
+      "sm_count": 142,
+      "torch": "2.5.1+cu121",
+      "cuda": "12.1",
+      "matmul_1024_ms": 4.3802,
+      "status": "ok",
+      "wall_seconds": 6.5
+    },
+    "A100-40GB": {
+      "cuda_available": true,
+      "device_name": "NVIDIA A100-SXM4-40GB",
+      "vram_gb": 42.43,
+      "compute_capability": "8.0",
+      "sm_count": 108,
+      "torch": "2.5.1+cu121",
+      "cuda": "12.1",
+      "matmul_1024_ms": 7.0109,
+      "status": "ok",
+      "wall_seconds": 6.5
+    },
+    "A100-80GB": {
+      "cuda_available": true,
+      "device_name": "NVIDIA A100-SXM4-80GB",
+      "vram_gb": 85.12,
+      "compute_capability": "8.0",
+      "sm_count": 108,
+      "torch": "2.5.1+cu121",
+      "cuda": "12.1",
+      "matmul_1024_ms": 8.9351,
+      "status": "ok",
+      "wall_seconds": 10.8
+    },
+    "H100": {
+      "cuda_available": true,
+      "device_name": "NVIDIA H100 80GB HBM3",
+      "vram_gb": 85.03,
+      "compute_capability": "9.0",
+      "sm_count": 132,
+      "torch": "2.5.1+cu121",
+      "cuda": "12.1",
+      "matmul_1024_ms": 2.7249,
+      "status": "ok",
+      "wall_seconds": 9.1
+    }
+  },
+  "summary": {
+    "fastest_matmul_gpu": "H100",
+    "largest_vram_gpu": "A100-80GB"
+  }
+}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from uniqkache.cache.fast_cache import FastKVCache, FastKVStore, FastLayerMetadata, FastLayerStorage
+from uniqkache.cache.block_cache import BlockActionKVCache
 from uniqkache.cache.foveated import (
     FoveatedKVCache,
     FoveatedKVStore,
@@ -16,6 +17,7 @@ from uniqkache.cache.stream_quant import StreamingQuantKVCache
 from uniqkache.cache.types import CacheConfig, CacheStats, PolicyState
 
 __all__ = [
+    "BlockActionKVCache",
     "CacheConfig",
     "CacheStats",
     "FastKVCache",

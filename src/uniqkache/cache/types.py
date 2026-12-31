@@ -187,6 +187,20 @@ class CacheConfig:
             attention_access_threshold=self.attention_access_threshold,
         )
 
+    def with_attention_sinks(self, attention_sinks: int) -> CacheConfig:
+        """Return a copy of this config with a different attention-sink count."""
+        return CacheConfig(
+            num_layers=self.num_layers,
+            num_kv_heads=self.num_kv_heads,
+            head_dim=self.head_dim,
+            dtype=self.dtype,
+            device=self.device,
+            capacity=self.capacity,
+            attention_sinks=attention_sinks,
+            batch_size=self.batch_size,
+            attention_access_threshold=self.attention_access_threshold,
+        )
+
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["dtype"] = str(self.dtype)

@@ -111,7 +111,9 @@ RUNNERS = {
 }
 
 SMOKE_METHODS = [
-    "full_cache_eager",
+    # full_cache_eager is excluded: on torch 2.7.1+cu126/H100 eager attention
+    # produces non-finite logits for Qwen2.5 fp16; all competitive arms use the
+    # matched SDPA/FlashAttention backend (full_cache_prod) per AD-05.
     "full_cache_prod",
     "foveated_fused_dense",
     "foveated_int8_dense",

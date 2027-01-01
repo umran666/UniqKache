@@ -1732,10 +1732,10 @@ def measure_quality_for_spec(
                     gen = []
                     pos = ids.shape[1]
                     for _ in range(18):
+                        gen.append(int(tok.item()))
                         with cache.defer_enforcement():
                             step_logits, _ = qmodel.forward(tok, cache=cache, start_pos=pos)
                         tok = step_logits[:, -1, :].argmax(dim=-1, keepdim=True)
-                        gen.append(int(tok.item()))
                         cache.advance()
                         pos += 1
                     answer = eager_model.tokenizer.decode(gen, skip_special_tokens=True)
